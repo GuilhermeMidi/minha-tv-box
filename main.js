@@ -27,7 +27,7 @@ const sistema = require(WIN ? './sistema/windows' : './sistema/linux')({ pasta, 
 let win, config, cacheApps = null, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', senhaNoSite = false, shortsNoSite = false, videoNoSite = {}, modoAtual = null, atalhoOk = false, ultimoCelular = 0;
 
 const PADRAO = {
-  versao: 6, sons: true, iniciarComSistema: true, modo: null, wifi: '', tela: null, dicas: 'auto', mouseJoystick: true, descanso: true, celularAdiciona: false,
+  versao: 7, sons: true, iniciarComSistema: true, modo: null, wifi: '', tela: null, dicas: 'auto', mouseJoystick: true, descanso: true, celularAdiciona: true,
   celular: false, chave: '', padroes: 0,
 itens: []
 };
@@ -70,7 +70,8 @@ function carregar() {
     if (p) Object.assign(i, { tipo: 'site', alvo: p.alvo, navegador: 'padrao', cheia: true, icone: null });
     else if (i.tipo === 'site' && protegido(i.alvo)) { if (i.navegador === 'interno') i.navegador = 'padrao'; i.cheia = true; }
   }
-  config.versao = 6;
+  if (lido.versao && lido.versao < 7) config.celularAdiciona = true; // sem a lista de programas, adicionar pelo celular só cria atalho de site
+  config.versao = 7;
   // O instalador do Windows grava aqui o modo escolhido; vale uma vez por instalação.
   const escolha = path.join(path.dirname(process.execPath), 'modo.txt');
   if (WIN && fs.existsSync(escolha)) {
@@ -188,10 +189,12 @@ async function baixarLogo(u, canal, arq) {
 }
 
 /* ---------- Abrir ---------- */
+let fechandoPerfil = Promise.resolve(), pedido = 0;
 function fecharSite() {
+  pedido++;
   site.fechar(); externo.fechar().catch(() => {});
   noSite = false;
-  if (siteAberto) { sistema.fechar(siteAberto.pid); siteAberto = null; }
+  if (siteAberto) { if (sistema.fecharPerfil && siteAberto.perfil) fechandoPerfil = sistema.fecharPerfil(siteAberto.perfil); else sistema.fechar(siteAberto.pid); siteAberto = null; }
 }
 async function abrirSite(item) {
   const url = new URL(item.alvo);
@@ -214,19 +217,25 @@ async function abrirSite(item) {
   if (item.cheia) {
     const n = todos.find(x => x.id === item.navegador) || todos.find(x => x.id !== 'firefox') || todos[0];
     if (n) {
-      fecharSite();
+      fecharSite(); await fechandoPerfil;
       fs.mkdirSync(n.perfil, { recursive: true });
       const args = n.id === 'firefox' ? ['--new-instance', '--profile', n.perfil, '--kiosk', url.href]
         : [`--app=${url.href}`, '--start-fullscreen', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${n.perfil}`];
       if (n.id !== 'firefox') {
-        await externo.fechar();
-        const comControle = await externo.abrir({ exe: n.exe, args, env, url: url.href, registrar, ...avisos, aoFechar: () => { if (!comSite() && (lugar === 'site' || lugar === 'navegador')) { noSite = false; irPara('launcher'); trazerLauncher(); } } });
-        noSite = !comControle;
-        irPara(comControle ? 'site' : 'navegador');
-        return comControle ? 'interno' : 'externo';
+        const meu = pedido, cancelado = () => meu !== pedido;
+        const comControle = await externo.abrir({ cancelado, exe: n.exe, args, env, url: url.href, perfil: n.perfil, fecharPerfil: sistema.fecharPerfil && (() => sistema.fecharPerfil(n.perfil)), registrar, ...avisos,
+          aoFechar: () => { if (!comSite() && (lugar === 'site' || lugar === 'navegador')) { noSite = false; irPara('launcher'); trazerLauncher(); } } });
+        if (comControle) { noSite = false; irPara('site'); return 'interno'; }
+        if (cancelado()) return 'cancelado'; // apertou Início ou abriu outra coisa enquanto este abria
+        // Este navegador não aceitou o controle: abre o site mesmo assim, só sem as setas.
+        celular.avisar({ aviso: 'O site abriu, mas as setas não funcionam neste navegador. Toque em Início para sair.' });
       }
-      const p = siteAberto = await iniciar(n.exe, args, env);
-      p.once('exit', () => { if (siteAberto !== p) return; siteAberto = null; if (lugar === 'navegador') { irPara('launcher'); win?.focus(); } });
+      const abriuEm = Date.now(), p = siteAberto = await iniciar(n.exe, args, env);
+      p.perfil = n.id === 'firefox' ? null : n.perfil;
+      p.once('exit', () => {
+        if (siteAberto !== p || (p.perfil && WIN && Date.now() - abriuEm < 5000)) return; // o navegador trocou de processo ao abrir: a janela continua lá
+        siteAberto = null; if (lugar === 'navegador') { irPara('launcher'); win?.focus(); }
+      });
       noSite = true;
       return;
     }
@@ -242,6 +251,7 @@ async function abrir(item) {
   try {
     if (item.tipo === 'site') jeito = await abrirSite(item) || jeito;
     else { noSite = false; await sistema.abrirApp(item); }
+    if (jeito === 'cancelado') return false;
     if (jeito !== 'interno') irPara(item.tipo === 'site' ? 'navegador' : 'programa');
   } catch (e) { irPara('launcher'); throw e; }
   if (noSite && config.mouseJoystick) injetor.ligar(pasta);
@@ -374,14 +384,8 @@ rota('salvarOpcao', (chave, valor) => {
   config[chave] = valor; salvar();
   if (chave === 'tela') { win.setFullScreen(false); win.setBounds(telaEscolhida().bounds); win.setFullScreen(true); }
 });
-rota('listarApps', atualizar => { if (atualizar) cacheApps = null; return listarApps(); });
-rota('iconesApps', ids => iconesDe(ids.map(alvo => ({ tipo: 'app', alvo }))));
 rota('iconeItem', async i => i.icone && lerImagem(i.icone) ? lerImagem(i.icone) : i.tipo === 'site' ? iconeSite(i.alvo) : (await iconesDe([i]))[0]);
 rota('abrir', abrir);
-rota('escolherArquivo', async () => {
-  const r = await dialog.showOpenDialog(win, { title: 'Escolha o programa ou atalho', properties: ['openFile', 'noResolveAliases'], filters: sistema.filtroArquivo });
-  return r.canceled ? null : { alvo: r.filePaths[0], nome: path.parse(r.filePaths[0]).name };
-});
 rota('escolherImagem', async () => {
   const r = await dialog.showOpenDialog(win, { title: 'Escolha a imagem do bloco', properties: ['openFile'], filters: [{ name: 'Imagens', extensions: ['png', 'jpg', 'jpeg', 'webp', 'svg'] }] });
   if (r.canceled) return null;

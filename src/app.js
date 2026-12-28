@@ -131,15 +131,17 @@ function desenhar(focar) {
   $('#grade').replaceChildren();
   if (simples()) {
     for (const t of Object.values(trilhos)) t.replaceChildren();
-    $('#grade').replaceChildren(...(config.itens.length ? config.itens.map(novoBloco) : [el('p', { textContent: config.padroes ? 'Ainda não há nada aqui. Aperte F2 no teclado para adicionar programas e sites.' : 'Preparando os programas…' })]));
+    $('#grade').replaceChildren(...(config.itens.length ? config.itens.map(novoBloco) : [el('p', { textContent: config.padroes ? 'Ainda não há nada aqui. Aperte F2 no teclado para adicionar sites.' : 'Preparando os programas…' })]));
     config.itens.forEach(i => buscarIcone(i));
     if (focar !== false) { const b = blocoDe(focar || ultimoUid) || inicio.querySelector('.bloco'); b?.focus({ preventScroll: true }); if (b) revelar(b); }
     return;
   }
   const rol = Object.values(trilhos).map(t => t.scrollLeft);
   for (const g of ['app', 'site']) {
-    trilhos[g].replaceChildren(...config.itens.filter(i => grupo(i) === g).map(novoBloco), el('button', { className: 'f bloco mais', onclick: () => movendo ? fimMover() : g === 'app' ? telaAdicionar() : telaSite() },
-      el('div', { className: 'capa' }, el('b', { textContent: '+' })), el('span', { textContent: g === 'app' ? 'Adicionar programa' : 'Adicionar site' })));
+    const blocos = config.itens.filter(i => grupo(i) === g).map(novoBloco);
+    if (g === 'site') blocos.push(el('button', { className: 'f bloco mais', onclick: () => movendo ? fimMover() : telaSite() }, el('div', { className: 'capa' }, el('b', { textContent: '+' })), el('span', { textContent: 'Adicionar site' })));
+    trilhos[g].replaceChildren(...blocos);
+    trilhos[g].hidden = trilhos[g].previousElementSibling.hidden = !blocos.length;
   }
   Object.values(trilhos).forEach((t, i) => { t.scrollLeft = rol[i]; });
   config.itens.forEach(i => buscarIcone(i));
@@ -165,9 +167,8 @@ function descricao(item) {
 let chaveFundo = '';
 function destacar(b) {
   const item = itemDe(b), info = item && infoIcones.get(item.uid), rgb = info?.rgb || (item ? corNome(item.nome) : [60, 110, 190]);
-  const novoSite = b.closest('#sites');
-  $('#nome').textContent = item ? item.nome : novoSite ? 'Adicionar site' : 'Adicionar programa';
-  $('#sobre').textContent = item ? descricao(item) : novoSite ? 'Crie um atalho com o nome e o link que quiser' : 'Escolha um programa instalado neste computador';
+  $('#nome').textContent = item ? item.nome : 'Adicionar site';
+  $('#sobre').textContent = item ? descricao(item) : 'Crie um atalho com o nome e o link que quiser';
   $('#logo').replaceChildren(info?.src ? el('img', { src: info.src, alt: '' }) : el('b', { textContent: item ? item.nome.trim()[0].toUpperCase() : '+' }));
   const chave = (item?.uid || '+') + !!info;
   if (chave === chaveFundo) return;
@@ -282,34 +283,6 @@ function telaSite(item) {
   const salvo = linha(item ? 'Salvar mudanças' : 'Adicionar à tela inicial', salvarSite);
   painel(item ? 'Editar site' : 'Adicionar site', el('label', { className: 'rotulo' }, 'Nome', nome), el('label', { className: 'rotulo' }, 'Link', link), lista(lNav, lModo, salvo, prontos), ajuda);
 }
-function telaAdicionar() {
-  const corpo = el('div', { style: 'display:contents' });
-  painel('Adicionar programa', corpo);
-  abaProgramas(corpo);
-}
-async function abaProgramas(corpo) {
-  const busca = el('input', { className: 'f campo', placeholder: 'Buscar programa', spellcheck: false });
-  const area = lista(el('p', { textContent: 'Procurando os programas instalados…' }));
-  corpo.replaceChildren(busca, area); busca.focus();
-  const manual = linha('Escolher um arquivo do computador…', async () => {
-    const r = await chamar('escolherArquivo'); if (r) incluir({ tipo: 'arquivo', nome: r.nome, alvo: r.alvo });
-  });
-  manual.dataset.soaqui = 1;
-  let apps;
-  try { apps = await chamar('listarApps', true); }
-  catch { return area.replaceChildren(el('p', { textContent: 'Não consegui ler a lista de programas. Escolha o arquivo do programa abaixo.' }), manual); }
-  const linhas = apps.map(a => { const l = linha(a.nome, () => incluir({ tipo: 'app', nome: a.nome, alvo: a.id }), { letra: true }); l.dataset.id = a.id; return l; });
-  const semAcento = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const filtrar = () => {
-    const q = semAcento(busca.value.trim()), v = linhas.filter((_, i) => semAcento(apps[i].nome).includes(q));
-    area.replaceChildren(...(v.length ? v : [el('p', { textContent: 'Nenhum programa com esse nome.' })]), manual);
-  };
-  busca.oninput = filtrar; filtrar();
-  for (let i = 0; i < apps.length && area.isConnected; i += 40) {
-    const ic = await chamar('iconesApps', apps.slice(i, i + 40).map(a => a.id)).catch(() => []);
-    ic.forEach((src, j) => { if (src) linhas[i + j].querySelector('.vazio')?.replaceWith(el('img', { src, alt: '' })); });
-  }
-}
 function menuItem(item) {
   painel(item.nome, lista(
     linha('Mudar de lugar', () => { movendo = item; fecharPaineis(true, item.uid); }),
@@ -385,7 +358,7 @@ function telaOpcoes() {
       avisar(r.fora.length ? `Configuração aplicada. Não estão instalados aqui: ${r.fora.join(', ')}.` : 'Configuração aplicada.');
     } catch (e) { avisar(/não é uma configuração/.test(e.message) ? e.message + '.' : 'Não consegui ler esse arquivo.'); }
   });
-  painel('Opções', lista(lModo, lReabrir, lWifi, liga('Sons de navegação', 'sons'), liga('Abrir junto com o computador', 'iniciarComSistema'), lDicas, liga('Joystick vira mouse nos sites', 'mouseJoystick'), liga('Celular pode adicionar programas e sites', 'celularAdiciona'), liga('Descanso de tela depois de 10 minutos', 'descanso'), tela, lContas, lCopiar, lUsar),
+  painel('Opções', lista(lModo, lReabrir, lWifi, liga('Sons de navegação', 'sons'), liga('Abrir junto com o computador', 'iniciarComSistema'), lDicas, liga('Joystick vira mouse nos sites', 'mouseJoystick'), liga('Celular pode adicionar sites', 'celularAdiciona'), liga('Descanso de tela depois de 10 minutos', 'descanso'), tela, lContas, lCopiar, lUsar),
     estado.atalhoOk ? null : el('p', { textContent: 'O atalho Ctrl + Alt + H não pôde ser ligado neste computador. Volte para cá pelo celular, pelo joystick ou abrindo o launcher de novo.' }));
 }
 
@@ -439,7 +412,7 @@ function escolherModo() {
       escolhendo.remove(); escolhendo = null; pilha = []; ok(m);
     } }, el('strong', { textContent: t }), el('span', { textContent: d }));
     escolhendo = el('div', { id: 'escolha' }, el('h1', { textContent: 'Como este computador vai ser usado?' }),
-      el('div', {}, op('padrao', 'Padrão', 'Todas as funções à vista: adicionar programas, editar blocos, opções e controle pelo celular.'), op('simples', 'Simples', 'Para outras pessoas usarem. Blocos grandes e o código do celular sempre na tela, sem botões de ajuste.')),
+      el('div', {}, op('padrao', 'Padrão', 'Todas as funções à vista: adicionar sites, editar blocos, opções e controle pelo celular.'), op('simples', 'Simples', 'Para outras pessoas usarem. Blocos grandes e o código do celular sempre na tela, sem botões de ajuste.')),
       el('p', { textContent: 'O computador vai abrir sempre no modo escolhido. Você pode trocar depois em Opções.' }));
     document.body.insertBefore(escolhendo, $('#aviso')); pilha = [escolhendo]; escolhendo.querySelector('.f').focus(); dicas();
   });
@@ -563,7 +536,7 @@ addEventListener('focus', () => { if (estado && !document.activeElement?.matches
 
 /* Celular (e a tecla voltar de alguns controles de TV) */
 // Telas de adicionar abertas a partir do botão "+": as únicas que o celular pode usar, e só com a opção ligada.
-const adicionando = () => config.celularAdiciona && !simples() && ['Adicionar programa', 'Adicionar site', 'Sites prontos'].includes(pilha.at(-1).querySelector('h1')?.textContent);
+const adicionando = () => config.celularAdiciona && !simples() && ['Adicionar site', 'Sites prontos'].includes(pilha.at(-1).querySelector('h1')?.textContent);
 tv.aoComando(c => {
   if (c.startsWith('abriu-')) { siteAberto = { 'abriu-interno': 'interno', 'abriu-externo': 'externo' }[c] || false; acordar(); return; }
   if (acordar() && c !== 'celular') return;
@@ -577,7 +550,6 @@ tv.aoComando(c => {
     const seta = { cima: 'ArrowUp', baixo: 'ArrowDown', esquerda: 'ArrowLeft', direita: 'ArrowRight' }[c];
     if (seta) return andar(seta);
     if (c === 'voltar') return voltar();
-    if (c === 'ok' && a.dataset.soaqui) return avisar('Para escolher um arquivo, use o teclado ou o mouse do computador.');
     if (c === 'ok') return a.matches('input') ? andar('ArrowDown') : a.click();
     return;
   }
@@ -590,7 +562,7 @@ tv.aoComando(c => {
   const atual = document.activeElement, seta = { cima: 'ArrowUp', baixo: 'ArrowDown', esquerda: 'ArrowLeft', direita: 'ArrowRight' }[c];
   if (atual.classList.contains('mais') && !simples()) {
     if (seta) return andar(seta, true);
-    if (c === 'ok') return config.celularAdiciona ? atual.click() : avisar('Para adicionar pelo celular, ligue "Celular pode adicionar programas e sites" em Opções, no computador.');
+    if (c === 'ok') return config.celularAdiciona ? atual.click() : avisar('Para adicionar pelo celular, ligue "Celular pode adicionar sites" em Opções, no computador.');
     return;
   }
   if (!itemDe(atual)) { const b = inicio.querySelector('.bloco[data-uid]:not([data-uid=undefined])'); if (b) { b.focus({ preventScroll: true }); revelar(b); } return; }

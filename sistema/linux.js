@@ -118,7 +118,6 @@ module.exports = ({ dados, iniciar }) => ({
   ambiente: limpo,
   fechar: pid => { try { process.kill(-pid, 'SIGTERM'); } catch { /* já fechou */ } },
   desligar: () => spawn('systemctl', ['poweroff']),
-  filtroArquivo: [{ name: 'Todos', extensions: ['*'] }],
   iniciarJunto(ligado, exe) {
     const arq = path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, '.config'), 'autostart', 'minha-tv-box.desktop');
     if (!ligado) return fs.rmSync(arq, { force: true });

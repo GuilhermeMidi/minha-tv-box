@@ -56,8 +56,14 @@ module.exports = ({ pasta, dados, iniciar }) => {
       execFile(exe, ['-NoProfile', '-NonInteractive', '-Command', '(Get-NetConnectionProfile).NetworkCategory'], { windowsHide: true, timeout: 15000 },
         (e, s) => ok(!e && /Public/.test(s) && !/Private|DomainAuthenticated/.test(s)));
     }),
+    // Fecha o navegador que usa este perfil (o do launcher), nunca o do dia a dia. Pede com educação antes de encerrar, para não perder logins.
+    fecharPerfil: perfil => new Promise(ok => {
+      const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+      const achar = "function A { Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(chrome|msedge|brave|vivaldi|opera)\\.exe$' -and $_.CommandLine -and $_.CommandLine.IndexOf($env:TVBOX_PERFIL, [StringComparison]::OrdinalIgnoreCase) -ge 0 } }";
+      execFile(exe, ['-NoProfile', '-NonInteractive', '-Command', achar + "; $l = @(A); if ($l.Count) { foreach ($p in $l) { $x = Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue; if ($x -and $x.MainWindowHandle -ne 0) { [void]$x.CloseMainWindow() } }; Start-Sleep -Milliseconds 1200; A | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }"],
+        { windowsHide: true, timeout: 15000, env: { ...process.env, TVBOX_PERFIL: perfil } }, () => ok());
+    }),
     fechar: pid => spawn('taskkill', ['/PID', String(pid)], { windowsHide: true }).on('error', () => {}),
-    desligar: () => spawn('shutdown', ['/s', '/t', '0'], { windowsHide: true }),
-    filtroArquivo: [{ name: 'Programas e atalhos', extensions: ['exe', 'lnk', 'url', 'bat'] }]
+    desligar: () => spawn('shutdown', ['/s', '/t', '0'], { windowsHide: true })
   };
 };

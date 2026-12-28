@@ -124,3 +124,5 @@ h2 { font-size: 1.35rem; font-weight: 600; padding: 0 var(--lado); flex-shrink: 
 #descanso > div { position: absolute; left: 30vw; top: 35vh; padding: 3rem; display: flex; align-items: center; gap: 3rem; transition: left 2s, top 2s; }
 #horaDescanso { font: 300 8rem/1 Unbounded, sans-serif; letter-spacing: -.05em; color: #8FA0BC; font-variant-numeric: tabular-nums; }
 #qrDescanso img { width: 11rem; opacity: .75; display: block; border-radius: .6rem; } #qrDescanso figcaption { font-size: 1.1rem; color: #8FA0BC; margin-top: .7rem; text-align: center; }
+
+#inicio > [hidden] { display: none !important; }

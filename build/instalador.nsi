@@ -45,7 +45,7 @@ Function PaginaModo
   Pop $0
   ${NSD_CreateRadioButton} 0 8u 100% 12u "Modo padrão"
   Pop $RPadrao
-  ${NSD_CreateLabel} 14u 22u 90% 24u "Todas as funções à vista: adicionar programas, editar blocos, opções e controle pelo celular."
+  ${NSD_CreateLabel} 14u 22u 90% 24u "Todas as funções à vista: adicionar sites, editar blocos, opções e controle pelo celular."
   Pop $0
   ${NSD_CreateRadioButton} 0 56u 100% 12u "Modo simples"
   Pop $RSimples
@@ -88,7 +88,7 @@ Section
   CreateShortCut "$SMPROGRAMS\${NOME}.lnk" "$INSTDIR\${NOME}.exe"
   WriteRegStr HKCU "${INICIO}" "MinhaTVBox" '"$INSTDIR\${NOME}.exe" --inicio'
   WriteRegStr HKCU "${CHAVE}" DisplayName "${NOME}"
-  WriteRegStr HKCU "${CHAVE}" DisplayVersion "2.6.0"
+  WriteRegStr HKCU "${CHAVE}" DisplayVersion "2.6.1"
   WriteRegStr HKCU "${CHAVE}" DisplayIcon "$INSTDIR\${NOME}.exe"
   WriteRegStr HKCU "${CHAVE}" UninstallString '"$INSTDIR\Desinstalar.exe"'
 SectionEnd

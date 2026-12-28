@@ -1,9 +1,10 @@
 // Globoplay, Spotify, Netflix e outros usam vídeo ou música protegidos, que só tocam em um navegador completo.
 // Aqui o launcher abre esse navegador com perfil próprio e o comanda por um canal particular entre os dois
-// programas (sem porta de rede). As mesmas setas, o OK e os botões do celular funcionam na página.
+// programas. Se o navegador não aceitar, usa uma porta sorteada, visível só neste computador. As mesmas setas, o OK e os botões do celular funcionam na página.
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
+const WebSocket = require('ws');
 const MUNDO = 'minha-tv-box';
 const CODIGO = `(() => { if (globalThis.__tvbox) return; const f = {}; globalThis.__tvbox = (c, ...a) => f[c]?.(null, ...a);
 const require = () => ({ ipcRenderer: { send: (...a) => tvboxEnviar(JSON.stringify(a)), on: (c, g) => { f[c] = g; } } });
@@ -13,18 +14,55 @@ let nav = null;
 const http = u => /^https?:/.test(u || '');
 
 exports.aberto = () => !!nav?.pronto;
-exports.abrir = async ({ exe, args, env, url, registrar, aoFechar, aoDigitar, aoSenha, aoShorts, aoVideo }) => {
+const esperar = ms => new Promise(r => setTimeout(r, ms));
+let jeitos = ['canal', 'porta']; // o que falhar sai da lista até o launcher reiniciar
+// Devolve true se o navegador abriu com controle. Se não der, devolve false e quem chamou abre o site sem controle.
+exports.abrir = async o => {
   await exports.fechar();
-  const p = spawn(exe, [...args, '--remote-debugging-pipe'], { env, detached: process.platform !== 'win32', stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
-  const n = nav = { p, url, pronto: false, seq: 0, espera: new Map(), paginas: [], texto: null };
-  n.saiu = new Promise(r => { p.once('exit', r); p.once('error', r); });
+  // Sobrou um navegador do launcher aberto de outra vez: fecha antes, senão o novo só repassa o pedido e sai.
+  if (o.fecharPerfil && fs.existsSync(path.join(o.perfil, 'lockfile'))) await o.fecharPerfil();
+  for (const jeito of [...jeitos]) {
+    if (o.cancelado()) break;
+    try { if (await tentar(o, jeito)) return true; } catch (e) { o.registrar('controle por ' + jeito, e); }
+    if (o.cancelado()) break;
+    jeitos = jeitos.filter(x => x !== jeito);
+    await exports.fechar();
+  }
+  return false;
+};
+async function tentar({ exe, args, env, url, perfil, fecharPerfil, registrar, aoFechar, aoDigitar, aoSenha, aoShorts, aoVideo }, jeito) {
+  const canal = jeito === 'canal', arqPorta = path.join(perfil, 'DevToolsActivePort'), inicio = Date.now();
+  if (!canal) fs.rmSync(arqPorta, { force: true });
+  const p = spawn(exe, [...args, canal ? '--remote-debugging-pipe' : '--remote-debugging-port=0'], { env, detached: process.platform !== 'win32', stdio: canal ? ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] : 'ignore' });
+  const n = nav = { p, url, fecharPerfil, pronto: false, vivo: true, seq: 0, espera: new Map(), paginas: [], texto: null };
+  let falhou = false;
+  const fim = new Promise(r => {
+    p.once('error', e => { n.vivo = false; r(e.message); });
+    p.once('exit', (cod, sinal) => { n.vivo = false; falhou = cod !== 0; r(`saiu com código ${cod ?? sinal} em ${Date.now() - inicio} ms`); });
+  });
+  let mandar;
+  if (canal) { n.saiu = fim; mandar = t => p.stdio[3].write(t + '\0'); }
+  else {
+    // O primeiro processo pode sair e deixar outro no lugar: o que vale é a porta que o navegador anota no perfil dele.
+    let linhas;
+    for (const limite = inicio + 8000; !linhas && nav === n; await esperar(150)) {
+      try { const l = fs.readFileSync(arqPorta, 'utf8').split('\n'); if (l.length > 1 && /^\d+$/.test(l[0])) linhas = l; } catch { /* ainda abrindo */ }
+      if (!linhas && (Date.now() > limite || (falhou && Date.now() - inicio > 1200))) throw new Error(n.vivo ? 'não respondeu' : await fim);
+    }
+    if (nav !== n) return false;
+    const ws = new WebSocket(`ws://127.0.0.1:${linhas[0]}${linhas[1].trim()}`, { perMessageDeflate: false, maxPayload: 64e6 });
+    n.saiu = new Promise(r => ws.once('close', () => r('conexão fechada')));
+    await new Promise((ok, erro) => { ws.once('open', ok); ws.once('error', erro); });
+    ws.on('error', () => {}); ws.on('message', d => { try { chegou(JSON.parse(d)); } catch (e) { registrar('navegador', e); } });
+    mandar = t => { if (ws.readyState === 1) ws.send(t); };
+  }
   const envia = (method, params = {}, sessionId) => new Promise((ok, erro) => {
     const id = ++n.seq; n.espera.set(id, { ok, erro });
-    p.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0');
+    mandar(JSON.stringify({ id, method, params, sessionId }));
     setTimeout(() => { if (n.espera.delete(id)) erro(new Error('sem resposta: ' + method)); }, 8000);
   });
   n.envia = envia;
-  for (const s of [p.stdio[3], p.stdio[4]]) s.on('error', () => {});
+  if (canal) for (const s of [p.stdio[3], p.stdio[4]]) s.on('error', () => {});
   const recados = {
     'site-voltar': async s => {
       const h = await envia('Page.getNavigationHistory', {}, s.id), a = h.entries[h.currentIndex - 1];
@@ -74,18 +112,16 @@ exports.abrir = async ({ exe, args, env, url, registrar, aoFechar, aoDigitar, ao
     }
   }
   let resto = Buffer.alloc(0);
-  p.stdio[4].on('data', d => {
+  if (canal) p.stdio[4].on('data', d => {
     resto = Buffer.concat([resto, d]);
     for (let i; (i = resto.indexOf(0)) >= 0; resto = resto.subarray(i + 1)) { try { chegou(JSON.parse(resto.toString('utf8', 0, i))); } catch (e) { registrar('navegador', e); } }
   });
-  n.saiu.then(() => { for (const e of n.espera.values()) e.erro(new Error('navegador fechou')); n.espera.clear(); if (nav === n) nav = null; if (!n.trocando) aoFechar(); });
-  try {
-    await envia('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
-    n.pronto = true;
-  } catch (e) { registrar('navegador sem controle', e); }
-  if (nav !== n) throw new Error('O navegador fechou ao abrir');
-  return n.pronto;
-};
+  n.saiu.then(motivo => { for (const e of n.espera.values()) e.erro(new Error(motivo)); n.espera.clear(); if (nav === n) nav = null; if (n.pronto && !n.trocando) aoFechar(); });
+  await envia('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
+  if (nav !== n) return false;
+  n.pronto = true;
+  return true;
+}
 const TECLAS = { ArrowRight: 39, ArrowLeft: 37, Escape: 27, Enter: 13, ' ': 32, f: 70, Backspace: 8 };
 async function tecla(s, key) {
   const c = { key, code: key === ' ' ? 'Space' : key === 'f' ? 'KeyF' : key, windowsVirtualKeyCode: TECLAS[key], nativeVirtualKeyCode: TECLAS[key] }, text = { Enter: '\r', ' ': ' ', f: 'f' }[key];
@@ -103,10 +139,10 @@ let fechando = Promise.resolve();
 exports.fechar = () => { fechando = Promise.all([fechando, encerrar()]).then(() => {}); return fechando; };
 async function encerrar() {
   const n = nav; if (!n) return;
-  nav = null; n.trocando = true;
-  n.envia('Browser.close').catch(() => {});
-  if (await Promise.race([n.saiu.then(() => false), new Promise(r => setTimeout(() => r(true), 2500))])) {
-    if (process.platform === 'win32') spawn('taskkill', ['/PID', String(n.p.pid), '/T', '/F'], { windowsHide: true }).on('error', () => {});
+  nav = null; n.trocando = true; n.saiu ||= Promise.resolve();
+  n.envia?.('Browser.close').catch(() => {});
+  if (await Promise.race([n.saiu.then(() => n.vivo && !n.pronto), new Promise(r => setTimeout(() => r(true), 2500))])) {
+    if (n.fecharPerfil) await n.fecharPerfil().catch(() => {});
     else try { process.kill(-n.p.pid, 'SIGKILL'); } catch { /* já fechou */ }
     await Promise.race([n.saiu, new Promise(r => setTimeout(r, 1500))]);
   }
