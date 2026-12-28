@@ -91,7 +91,7 @@ h2 { font-size: 1.35rem; font-weight: 600; padding: 0 var(--lado); flex-shrink: 
 /* Modo simples: blocos grandes, texto grande e o código do celular sempre à vista. */
 .simples nav, .simples #destaque, .simples #inicio > h2, .simples .trilho { display: none; }
 .simples #inicio { overflow: hidden; }
-#facil { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 25rem; gap: 3.4rem; padding: 3.2vh var(--lado) 0; align-items: start; }
+#facil { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / 1fr 25rem; gap: 3.4rem; padding: 3.2vh var(--lado) 0; align-items: start; }
 #facil > div { height: 100%; min-height: 0; display: flex; flex-direction: column; }
 #facil h1 { font: 500 3.4rem/1.15 Unbounded, sans-serif; letter-spacing: -.035em; flex-shrink: 0; }
 #grade { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem 1.9rem; overflow: hidden auto; scrollbar-width: none; min-height: 0; padding: 1.8rem 1.4rem 3rem; margin: 0 -1.4rem; }
@@ -100,10 +100,14 @@ h2 { font-size: 1.35rem; font-weight: 600; padding: 0 var(--lado); flex-shrink: 
 #grade .bloco span { font-size: 1.75rem; font-weight: 500; color: var(--texto); }
 #grade .bloco.foco .capa { transform: scale(1.04); outline-width: .45rem; }
 #grade > p { grid-column: 1 / -1; font-size: 1.6rem; line-height: 1.5; color: var(--suave); }
-#cartao { background: #fff; color: var(--noite); border-radius: 1.6rem; padding: 1.7rem 1.9rem; display: flex; flex-direction: column; gap: 1rem; }
+/* O cartão nunca passa do espaço que tem: quando aparece o aviso da rede, quem encolhe é o código, não o texto. */
+#cartao { background: #fff; color: var(--noite); border-radius: 1.6rem; padding: 1.7rem 1.9rem; display: flex; flex-direction: column; gap: 1rem; max-height: calc(100% - 2vh); min-height: 0; }
+#cartao > * { flex-shrink: 0; }
 #cartao h2 { padding: 0; font-size: 1.7rem; line-height: 1.25; }
-#quadroQr { aspect-ratio: 1; display: grid; place-items: center; text-align: center; font-size: 1.4rem; line-height: 1.4; color: #41506B; }
-#quadroQr img { width: 100%; }
+#quadroQr { flex: 0 1 21.2rem; min-height: 11rem; aspect-ratio: 1; align-self: center; max-width: 100%; display: grid; place-items: center; text-align: center; font-size: 1.4rem; line-height: 1.4; color: #41506B; }
+#cartao > #quadroQr { flex-shrink: 1; }
+#quadroQr img { width: 100%; height: 100%; object-fit: contain; }
+#situacao:empty { display: none; }
 #cartao ol { padding-left: 1.6rem; font-size: 1.35rem; line-height: 1.35; display: grid; gap: .5rem; }
 #situacao { font-size: 1.2rem; line-height: 1.35; font-weight: 600; } #situacao.ok { color: #0B6B3A; }
 .simples #dicas { font-size: 1.5rem; } .simples #dicas kbd { font-size: 1.4rem; }
@@ -131,7 +135,7 @@ h2 { font-size: 1.35rem; font-weight: 600; padding: 0 var(--lado); flex-shrink: 
 @keyframes lado { from { transform: translateX(0); } to { transform: translateX(calc(100vw - 100%)); } }
 @keyframes altura { from { transform: translateY(0); } to { transform: translateY(calc(94vh - 100%)); } }
 #letreiro { position: relative; isolation: isolate; overflow: hidden; background: #000; }
-#horaDescanso { display: flex; clip-path: inset(5px); color: #fff; font: 900 min(32vw, 60vh)/.92 "Big Shoulders", Unbounded, sans-serif; }
+#horaDescanso { display: flex; clip-path: inset(5px); color: #fff; font: 900 min(25.6vw, 48vh)/.92 "Big Shoulders", Unbounded, sans-serif; }
 #horaDescanso span { position: relative; width: .52em; height: .92em; }
 #horaDescanso b { position: absolute; top: 0; left: 50%; translate: -50%; font-weight: inherit; }
 #horaDescanso .pontos { width: .3em; animation: respirar 4s ease-in-out infinite alternate; }
@@ -139,12 +143,13 @@ h2 { font-size: 1.35rem; font-weight: 600; padding: 0 var(--lado); flex-shrink: 
 /* O número velho sobe e o novo entra por baixo. */
 #horaDescanso .sai { animation: sai 1.1s cubic-bezier(.7, 0, .2, 1) forwards; } #horaDescanso .entra { animation: entra 1.1s cubic-bezier(.7, 0, .2, 1); }
 @keyframes sai { to { transform: translateY(-104%); } } @keyframes entra { from { transform: translateY(104%); } }
-/* Uma cor só: o azul do launcher, do quase branco ao azul, passando devagar pelos números. */
-#correnteza { position: absolute; inset: 3px; mix-blend-mode: multiply; overflow: hidden; }
-#correnteza i { position: absolute; top: 0; bottom: 0; left: 0; width: 400%; background: linear-gradient(100deg, #E6EFFF, #7FAEFF 25%, #E6EFFF 50%, #7FAEFF 75%, #E6EFFF); animation: correr 48s linear infinite; will-change: transform; }
+/* Uma cor por vez, do quase branco ao tom cheio, passando devagar pelos números. Começa no azul do launcher; --tom anda meio grau por segundo
+   e dá a volta em 12 minutos. O brilho é sempre o mesmo, por isso a troca não se percebe. */
+#correnteza { --claro: oklch(95% .025 var(--tom, 260)); --cheio: oklch(76% .125 var(--tom, 260)); position: absolute; inset: 3px; mix-blend-mode: multiply; overflow: hidden; }
+#correnteza i { position: absolute; top: 0; bottom: 0; left: 0; width: 400%; background: linear-gradient(100deg, var(--claro), var(--cheio) 25%, var(--claro) 50%, var(--cheio) 75%, var(--claro)); animation: correr 48s linear infinite; will-change: transform; }
 @keyframes correr { to { transform: translateX(-50%); } }
 #pe { display: flex; align-items: center; justify-content: space-between; gap: 3rem; margin-top: 1.4vh; padding: 0 .6rem; color: #8FA0BC; }
-#dataDescanso { font-size: max(1.7rem, 3.2vh); }
+#dataDescanso { font-size: max(1.5rem, 2.6vh); }
 #qrDescanso { display: flex; align-items: center; gap: 1.2rem; flex-direction: row-reverse; } #qrDescanso img { width: 9.5rem; opacity: .75; display: block; border-radius: .6rem; } #qrDescanso figcaption { font-size: 1.3rem; }
 /* Com as animações do sistema desligadas, o relógio continua deslizando devagar (é o que protege a tela), sem os números rolarem. */
 @media (prefers-reduced-motion: reduce) {

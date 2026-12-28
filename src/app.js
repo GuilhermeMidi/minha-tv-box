@@ -382,6 +382,7 @@ function acordar() { // devolve true se o toque serviu só para acordar
 function relogioDescanso() {
   const h = $('#hora').textContent, r = $('#horaDescanso');
   $('#dataDescanso').textContent = $('#data').textContent;
+  $('#correnteza').style.setProperty('--tom', (260 + (Date.now() - comecou) / 2000).toFixed(2)); // meio grau por segundo
   if (r.dataset.h === h) return;
   if (r.children.length !== h.length) r.replaceChildren(...[...h].map(c => el('span', { className: c === ':' ? 'pontos' : '' }, el('b', { textContent: c }))));
   else [...h].forEach((c, i) => {
