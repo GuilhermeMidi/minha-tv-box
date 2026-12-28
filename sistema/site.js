@@ -48,6 +48,7 @@ exports.comando = k => {
 };
 exports.texto = (t, enter) => {
   if (!jan) return;
+  if (!jan.isFocused()) jan.focus();
   const c = jan.webContents;
   c.ipc.removeAllListeners('texto-pronto');
   c.ipc.once('texto-pronto', async (_e, ok) => {
@@ -57,4 +58,4 @@ exports.texto = (t, enter) => {
   });
   c.send('preparar-texto');
 };
-exports.apagar = () => { if (jan) { const c = jan.webContents; c.sendInputEvent({ type: 'keyDown', keyCode: 'Backspace' }); c.sendInputEvent({ type: 'keyUp', keyCode: 'Backspace' }); } };
+exports.apagar = () => { if (jan) { if (!jan.isFocused()) jan.focus(); const c = jan.webContents; c.sendInputEvent({ type: 'keyDown', keyCode: 'Backspace' }); c.sendInputEvent({ type: 'keyUp', keyCode: 'Backspace' }); } };

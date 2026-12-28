@@ -32,3 +32,4 @@ input::placeholder { color: #AFC0DA; font-weight: 400; }
 
 /* Modo simples: letras maiores. */
 .simples .fila button { font-size: 19px; min-height: 60px; } .simples #estado { font-size: 16px; }
+button:disabled { opacity: .35; }

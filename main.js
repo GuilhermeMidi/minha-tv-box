@@ -21,7 +21,7 @@ const arqConfig = path.join(dados, 'config.json');
 const dirIcones = path.join(dados, 'icones');
 const sistema = require(WIN ? './sistema/windows' : './sistema/linux')({ pasta, dados, iniciar });
 
-let win, config, cacheApps = null, siteAberto = null, noSite = false, abriuAlgo = false, modoAtual = null, atalhoOk = false, ultimoCelular = 0;
+let win, config, cacheApps = null, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', modoAtual = null, atalhoOk = false, ultimoCelular = 0;
 
 const PADRAO = {
   versao: 4, sons: true, iniciarComSistema: true, modo: null, wifi: '', tela: null, dicas: 'auto', mouseJoystick: true,
@@ -142,9 +142,10 @@ async function abrirSite(item) {
   if (!/^https?:$/.test(url.protocol)) throw new Error('Endereço inválido');
   if (item.navegador === 'interno') {
     site.abrir(url.href, {
-      limites: telaEscolhida().bounds, icone: path.join(__dirname, 'build', 'icon.png'), aoFocar: () => setTimeout(contarLugar, 60),
-      aoFechar: () => { if (win && !site.aberto()) { win.show(); win.focus(); } }, aoDigitar: () => celular.avisar({ digitar: true })
+      limites: telaEscolhida().bounds, icone: path.join(__dirname, 'build', 'icon.png'), aoFocar: () => { if (site.aberto()) irPara('site'); },
+      aoFechar: () => { if (win && !site.aberto()) { irPara('launcher'); win.show(); win.focus(); } }, aoDigitar: () => celular.avisar({ digitar: true })
     });
+    irPara('site');
     return;
   }
   const todos = sistema.navegadores(), env = sistema.ambiente?.();
@@ -167,12 +168,22 @@ async function abrirSite(item) {
 }
 async function abrir(item) {
   abriuAlgo = true;
-  if (item.tipo === 'site') await abrirSite(item);
-  else { noSite = false; await sistema.abrirApp(item); }
+  try {
+    if (item.tipo === 'site') await abrirSite(item);
+    else { noSite = false; await sistema.abrirApp(item); }
+    if (item.navegador !== 'interno') irPara('programa');
+  } catch (e) { irPara('launcher'); throw e; }
   if (noSite && config.mouseJoystick) injetor.ligar(pasta);
 }
 function voltarAoLauncher() {
+  // Já está na tela inicial (talvez em outro monitor): só garante que nada o cubra, sem roubar o foco nem mexer na janela.
+  if (win && lugar === 'launcher' && !site.aberto() && !siteAberto && win.isVisible() && !win.isMinimized()) {
+    contarLugar();
+    if (!win.isFocused()) { win.setAlwaysOnTop(true); win.moveTop(); setTimeout(() => win?.setAlwaysOnTop(false), 200); }
+    return;
+  }
   fecharSite();
+  irPara('launcher');
   if (!win) return;
   if (win.isMinimized()) win.restore();
   win.setAlwaysOnTop(true); win.show(); win.moveTop(); win.focus(); win.setAlwaysOnTop(false);
@@ -184,7 +195,7 @@ function voltarAoLauncher() {
 const num = (v, max) => Math.max(-max, Math.min(max, Math.round(Number(v) || 0)));
 const LAUNCHER = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'editar'];
 const SITE = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'play', 'telacheia'];
-const SISTEMA = ['volmais', 'volmenos', 'mudo', 'play']; // únicas teclas que o celular manda para fora do launcher
+const SISTEMA = ['volmais', 'volmenos', 'mudo']; // únicas teclas que o celular manda para fora do launcher
 const navegar = c => win?.webContents.send('comando', c);
 // Por segurança, o celular só mexe na tela do launcher e nos sites abertos dentro dele.
 // Não há mouse nem digitação no resto do computador, mesmo para quem tem o QR Code.
@@ -192,18 +203,22 @@ async function receber(m) {
   ultimoCelular = Date.now();
   if (typeof m.t === 'string') {
     const t = m.t.slice(0, 500).replace(/[\r\n]+/g, ' ');
-    if (site.emFoco()) return site.texto(t, true);
-    if (win?.isFocused()) { navegar('celular'); return win.webContents.insertText(t); }
+    if (lugar === 'site') return site.texto(t, true);
+    if (lugar === 'launcher' && win) { navegar('celular'); if (!win.isFocused()) win.focus(); return win.webContents.insertText(t); }
     return;
   }
   if (typeof m.k !== 'string') return;
   if (m.k === 'inicio') { voltarAoLauncher(); return navegar('celular'); }
-  if (site.emFoco() && SITE.includes(m.k)) return site.comando(m.k);
-  if (site.emFoco() && m.k === 'apagar') return site.apagar();
-  if (win?.isFocused() && LAUNCHER.includes(m.k)) return navegar(m.k);
-  if (SISTEMA.includes(m.k) && await injetor.ligar(pasta)) injetor.tecla(m.k);
+  if (lugar === 'site' && SITE.includes(m.k)) return site.comando(m.k);
+  if (lugar === 'site' && m.k === 'apagar') return site.apagar();
+  if (lugar === 'launcher' && LAUNCHER.includes(m.k)) return navegar(m.k);
+  // Play fora dos sites é a tecla de mídia do sistema: só vale depois de abrir um programa por aqui (o Spotify, por exemplo).
+  if ((SISTEMA.includes(m.k) || (m.k === 'play' && lugar === 'programa')) && await injetor.ligar(pasta)) injetor.tecla(m.k);
 }
-const contarLugar = () => celular.avisar({ lugar: win?.isFocused() ? 'launcher' : site.emFoco() ? 'site' : 'programa', simples: modoAtual === 'simples' });
+// Onde a pessoa está: 'launcher', 'site' (dentro do launcher) ou 'programa' (outro app aberto por aqui).
+// Não depende de qual janela está na frente, para o controle continuar valendo se outra janela roubar o foco.
+const irPara = l => { lugar = l; contarLugar(); };
+const contarLugar = () => celular.avisar({ lugar, simples: modoAtual === 'simples' });
 async function ligarCelular() {
   await celular.ligar({ raiz: path.join(__dirname, 'src'), segredo: config.chave, receber,
     mudou: () => { win?.webContents.send('celulares', celular.conectados()); contarLugar(); } });
@@ -226,8 +241,7 @@ function criarJanela() {
   win.webContents.on('before-input-event', (e, i) => { if (modoAtual === 'simples' && i.alt && i.key === 'F4') e.preventDefault(); });
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.on('app-command', (e, c) => { if (c === 'browser-backward') win.webContents.send('comando', 'voltar-tv'); });
-  win.on('focus', () => { noSite = false; contarLugar(); });
-  win.on('blur', () => setTimeout(contarLugar, 60));
+  win.on('focus', () => { noSite = false; if (!site.aberto()) irPara('launcher'); });
   win.on('closed', () => { win = null; });
 }
 const executavel = () => process.env.TVBOX_EXEC || (WIN ? process.execPath : '/usr/bin/minha-tv-box');

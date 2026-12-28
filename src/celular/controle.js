@@ -17,6 +17,7 @@ function conectar() {
     const m = JSON.parse(e.data);
     if (m.aviso) estado(m.aviso, true);
     if ('simples' in m) { simples = m.simples; document.body.classList.toggle('simples', simples); $('[data-k=inicio]').textContent = simples ? 'Tela inicial' : 'Início'; }
+    if (m.lugar) { $('[data-k=telacheia]').disabled = m.lugar !== 'site'; $('[data-k=play]').disabled = m.lugar === 'launcher'; }
     if (m.lugar) estado({ launcher: 'Conectado à tela inicial', site: 'Conectado ao site', programa: 'Outro programa aberto. Início volta ao launcher.' }[m.lugar]);
     if (m.digitar) { $('#texto').focus(); estado('Escreva ou fale, e toque em Enviar'); }
   };

@@ -26,7 +26,7 @@ header { display: flex; justify-content: space-between; align-items: center; pad
 #data { font-size: 1.3rem; color: var(--suave); }
 nav { display: flex; gap: .7rem; }
 .botao { padding: .7rem 1.45rem; border-radius: 99rem; background: rgb(255 255 255 / .12); font-size: 1.15rem; font-weight: 500; }
-.f:focus { background: var(--foco); color: var(--tinta); }
+.f.foco { background: var(--foco); color: var(--tinta); }
 
 #destaque { flex: 1 0 15rem; display: flex; align-items: center; gap: 2.6rem; padding: 1.5rem var(--lado); min-height: 0; }
 #logo { width: 9.5rem; height: 9.5rem; flex-shrink: 0; display: grid; place-items: center; }
@@ -38,15 +38,15 @@ nav { display: flex; gap: .7rem; }
 h2 { font-size: 1.35rem; font-weight: 600; padding: 0 var(--lado); flex-shrink: 0; }
 .trilho { display: flex; gap: 1.5rem; overflow: auto hidden; scrollbar-width: none; padding: 1.3rem var(--lado) 1.5rem; scroll-padding: 0 var(--lado); flex-shrink: 0; }
 .bloco { flex: 0 0 15.8rem; min-width: 0; }
-.bloco.f:focus { background: none; color: inherit; }
+.bloco.f.foco { background: none; color: inherit; }
 .capa { display: grid; place-items: center; aspect-ratio: 16/9; border-radius: .8rem; overflow: hidden; background: linear-gradient(150deg, var(--c1, var(--bloco)), var(--c2, var(--painel)));
   transition: transform .18s cubic-bezier(.2,.8,.2,1); box-shadow: inset 0 0 0 .07rem rgb(255 255 255 / .1); }
 .capa img { width: 5rem; height: 5rem; object-fit: contain; }
 .capa.cheia img { width: 100%; height: 100%; object-fit: cover; }
 .capa b { font: 500 3rem/1 Unbounded, sans-serif; }
 .bloco span { display: block; margin-top: .75rem; font-size: 1.15rem; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bloco:focus .capa { transform: scale(1.07); outline: .28rem solid var(--foco); outline-offset: .25rem; }
-.bloco:focus span { color: var(--texto); font-weight: 600; transform: translateY(.45rem); }
+.bloco.foco .capa { transform: scale(1.07); outline: .28rem solid var(--foco); outline-offset: .25rem; }
+.bloco.foco span { color: var(--texto); font-weight: 600; transform: translateY(.45rem); }
 .mais .capa { background: rgb(255 255 255 / .07); box-shadow: none; }
 .mais .capa b { font-weight: 300; }
 .movendo .capa { animation: mexe .5s infinite alternate ease-in-out; }
@@ -63,18 +63,18 @@ h2 { font-size: 1.35rem; font-weight: 600; padding: 0 var(--lado); flex-shrink: 
 .painel p, .painel li { font-size: 1.15rem; line-height: 1.5; color: var(--suave); }
 .painel ol { padding-left: 1.5rem; } .painel strong { color: var(--texto); font-weight: 600; }
 .abas { display: flex; gap: .6rem; }
-.abas [aria-selected=true]:not(:focus) { background: rgb(255 255 255 / .3); }
+.abas [aria-selected=true]:not(.foco) { background: rgb(255 255 255 / .3); }
 .lista { overflow-y: auto; scrollbar-width: none; margin: 0 -1rem; padding: 0 1rem; display: flex; flex-direction: column; gap: .3rem; flex: 0 1 auto; min-height: 0; }
 .linha { display: flex; align-items: center; gap: 1.2rem; min-height: 4.1rem; flex-shrink: 0; padding: .7rem 1.2rem; border-radius: .8rem; font-size: 1.25rem; width: 100%; scroll-margin: 5rem; }
 .linha img, .linha .vazio { width: 2.7rem; height: 2.7rem; object-fit: contain; flex-shrink: 0; }
 .linha .vazio { border-radius: .5rem; background: var(--bloco); color: var(--texto); display: grid; place-items: center; font-weight: 600; font-style: normal; }
 .linha em { margin-left: auto; font-style: normal; color: var(--suave); font-size: 1.1rem; text-align: right; }
-.linha:focus em { color: inherit; }
-.linha.perigo { color: var(--perigo); } .linha.perigo:focus { color: #8E1B0D; }
+.linha.foco em { color: inherit; }
+.linha.perigo { color: var(--perigo); } .linha.perigo.foco { color: #8E1B0D; }
 .rotulo { display: flex; flex-direction: column; gap: .5rem; font-size: 1.1rem; color: var(--suave); }
 .campo { width: 100%; padding: 1rem 1.3rem; border-radius: .8rem; background: var(--noite); color: var(--texto); font-size: 1.3rem; user-select: text; }
-.campo:focus { background: var(--texto); color: var(--noite); }
-.campo::placeholder { color: #8FA4C4; } .campo:focus::placeholder { color: #55668A; }
+.campo.foco { background: var(--texto); color: var(--noite); }
+.campo::placeholder { color: #8FA4C4; } .campo.foco::placeholder { color: #55668A; }
 .qr { display: flex; gap: 2rem; align-items: center; }
 .qr img { width: 17rem; height: 17rem; border-radius: 1rem; flex-shrink: 0; }
 
@@ -98,7 +98,7 @@ h2 { font-size: 1.35rem; font-weight: 600; padding: 0 var(--lado); flex-shrink: 
 #grade .bloco { scroll-margin: 2.2rem; }
 #grade .capa img { width: 6.4rem; height: 6.4rem; } #grade .capa.cheia img { width: 100%; height: 100%; }
 #grade .bloco span { font-size: 1.75rem; font-weight: 500; color: var(--texto); }
-#grade .bloco:focus .capa { transform: scale(1.04); outline-width: .45rem; }
+#grade .bloco.foco .capa { transform: scale(1.04); outline-width: .45rem; }
 #grade > p { grid-column: 1 / -1; font-size: 1.6rem; line-height: 1.5; color: var(--suave); }
 #cartao { background: #fff; color: var(--noite); border-radius: 1.6rem; padding: 1.7rem 1.9rem; display: flex; flex-direction: column; gap: 1rem; }
 #cartao h2 { padding: 0; font-size: 1.7rem; line-height: 1.25; }
@@ -112,6 +112,6 @@ h2 { font-size: 1.35rem; font-weight: 600; padding: 0 var(--lado); flex-shrink: 
 #escolha h1 { font: 500 3.6rem/1.15 Unbounded, sans-serif; letter-spacing: -.035em; }
 #escolha > div { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
 #escolha .f { background: var(--painel); border-radius: 1.4rem; padding: 2.4rem; display: grid; gap: 1rem; align-content: start; }
-#escolha .f:focus { background: var(--foco); }
+#escolha .f.foco { background: var(--foco); }
 #escolha strong { font: 500 2.2rem Unbounded, sans-serif; } #escolha .f span { font-size: 1.4rem; line-height: 1.5; }
 #escolha p { font-size: 1.3rem; color: var(--suave); }

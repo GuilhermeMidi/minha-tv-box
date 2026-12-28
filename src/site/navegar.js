@@ -83,7 +83,7 @@ if (window.top === window) {
       if (!atual?.isConnected) return andar('baixo');
       if (atual.matches(TEXTO)) { atual.focus(); return ipcRenderer.send('site-digitar'); }
       const r = atual.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, t = document.elementFromPoint(x, y);
-      return t && (atual.contains(t) || t.contains(atual)) ? ipcRenderer.send('site-clicar', x, y) : atual.click();
+      return t && document.hasFocus() && (atual.contains(t) || t.contains(atual)) ? ipcRenderer.send('site-clicar', x, y) : atual.click();
     }
     andar(k);
   }

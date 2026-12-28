@@ -55,4 +55,4 @@ No Windows, o instalador pede permissão uma vez para criar uma regra de firewal
 
 ## Situação
 
-Versão 2.2.1. Testada em Ubuntu 24.04. A versão Windows, os sites reais dentro do launcher e o joystick ainda precisam de teste em um computador real.
+Versão 2.2.2. Testada em Ubuntu 24.04. A versão Windows, os sites reais dentro do launcher e o joystick ainda precisam de teste em um computador real.

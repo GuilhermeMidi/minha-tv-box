@@ -161,7 +161,17 @@ function destacar(b) {
   f.offsetWidth; f.classList.add('on');
   velhos.forEach(v => { v.classList.remove('on'); setTimeout(() => v.remove(), 550); });
 }
-inicio.addEventListener('focusin', e => { const b = e.target.closest('.bloco'); if (b) { ultimoUid = b.dataset.uid; destacar(b); } });
+// Marca o item escolhido mesmo com outra janela na frente (o navegador esconde o :focus nesse caso).
+let marcado = null;
+function marcar() {
+  const a = document.activeElement;
+  if (a !== marcado) {
+    marcado?.classList.remove('foco'); marcado = a; a?.classList.add('foco');
+    const b = a?.closest?.('#inicio .bloco'); if (b) { ultimoUid = b.dataset.uid; destacar(b); }
+  }
+  requestAnimationFrame(marcar);
+}
+marcar();
 
 /* ---------- Dicas: mudam conforme o que a pessoa está usando ---------- */
 const BOTOES = {
