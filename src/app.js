@@ -150,7 +150,13 @@ function desenhar(focar) {
     b.focus({ preventScroll: true }); revelar(b);
   }
 }
-const gravar = () => (mandarCatalogo(), chamar('salvarItens', config.itens)).catch(() => avisar('Não consegui salvar a mudança.'));
+const gravar = () => (async () => {
+  mandarCatalogo();
+  const enviados = config.itens.map(i => i.uid), aceitos = await chamar('salvarItens', config.itens), fora = enviados.filter(u => !aceitos.includes(u));
+  if (!fora.length) return;
+  config.itens = config.itens.filter(i => !fora.includes(i.uid)); desenhar(); mandarCatalogo();
+  avisar('Este endereço não foi aceito. Os da sua rede de casa só podem ser adicionados no computador.');
+})().catch(() => avisar('Não consegui salvar a mudança.'));
 async function abrir(item) {
   if (Date.now() - abrindo < 1500) return; // evita abrir duas vezes no toque duplo
   abrindo = Date.now(); som(660, .12); avisar(`Abrindo ${item.nome}…`);

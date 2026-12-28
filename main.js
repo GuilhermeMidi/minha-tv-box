@@ -126,6 +126,8 @@ function limparItens(l) {
     const base = { uid, tipo: i.tipo, nome, icone: naPastaDeIcones(i.icone) ? i.icone : null };
     if (i.tipo === 'site') {
       let u; try { u = new URL(i.alvo); } catch { return []; }
+      // Endereço da rede de casa só entra pelo computador, nunca por quem está com o celular.
+      if (interno(u.hostname) && Date.now() - ultimoCelular < 2000 && !config.itens.some(x => x.uid === uid && x.alvo === u.href)) return [];
       return /^https?:$/.test(u.protocol) ? [{ ...base, alvo: u.href, navegador: /^[a-z]{1,12}$/.test(i.navegador) ? i.navegador : 'interno', cheia: !!i.cheia }] : [];
     }
     return config.itens.some(x => x.uid === uid && x.tipo === i.tipo && x.alvo === i.alvo) ? [{ ...base, alvo: i.alvo }] : [];
@@ -152,7 +154,7 @@ async function pegar(x, max = 3e6) {
   return { ok: r.ok, url: r.url, headers: r.headers, buffer: b, text: () => b.toString('utf8'), json: () => JSON.parse(b.toString('utf8')) };
 }
 // Um site da internet não pode mandar o launcher visitar aparelhos da sua casa (o roteador, por exemplo).
-const interno = h => /^(localhost|.*\.(local|lan|home|internal)|\[.*\]|127\..*|10\..*|192\.168\..*|169\.254\..*|0\..*|172\.(1[6-9]|2\d|3[01])\..*)$/i.test(h) || !h.includes('.');
+const interno = require('./sistema/rede').hostInterno;
 const buscando = new Map();
 function iconeSite(url) {
   const u = new URL(url), canal = /(^|\.)youtube\.com$/.test(u.hostname) && /^\/(@[^/]+|(?:channel|c|user)\/[^/]+)/.exec(u.pathname)?.[0];
@@ -383,7 +385,7 @@ rota('estado', () => ({
   telas: screen.getAllDisplays().map((d, i) => ({ id: d.id, nome: `${i + 1}: ${d.label || 'Tela'} (${Math.round(d.size.width * d.scaleFactor)}×${Math.round(d.size.height * d.scaleFactor)})` })),
   telaAtual: telaEscolhida().id
 }));
-rota('salvarItens', itens => { config.itens = limparItens(itens); salvar(); });
+rota('salvarItens', itens => { config.itens = limparItens(itens); salvar(); return config.itens.map(i => i.uid); });
 rota('sugerir', async () => {
   if (config.padroes) return [];
   const novos = [];

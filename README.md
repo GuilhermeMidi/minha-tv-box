@@ -50,7 +50,7 @@ Os instaladores não ficam no repositório, porque o do Windows passa do limite 
 - **Celular**: só controla a tela do launcher e os sites abertos por ele. Do resto do computador, alcança apenas volume e play/pausa. Não há mouse nem digitação fora do launcher.
 - **Criptografia**: tudo entre o celular e o computador vai criptografado com a chave do QR Code, que nunca passa pela rede. Mensagens gravadas não podem ser repetidas. No modo Simples, o código muda a cada abertura.
 - **Rede**: o launcher só responde a aparelhos da mesma rede, à própria página de controle e a um número limitado de conexões e comandos.
-- **Sites**: rodam isolados, sem câmera, microfone, localização, notificações nem downloads quando abertos dentro do launcher; no navegador controlado, downloads também são bloqueados. Um site não consegue pedir nada ao launcher.
+- **Sites**: rodam isolados, sem câmera, microfone, localização, notificações nem downloads quando abertos dentro do launcher; no navegador controlado, downloads também são bloqueados. Um site não consegue pedir nada ao launcher. Também não consegue acessar serviços deste computador nem aparelhos da casa (roteador, câmeras). Um endereço da rede de casa só pode ser adicionado no próprio computador.
 - **Programas**: não há como adicionar programas pelo launcher, pelo celular ou por um arquivo de configuração.
 - **Windows**: o instalador pede permissão uma vez para criar uma regra de firewall: só este programa, portas TCP 8770 a 8775, só em rede privada e só para aparelhos da mesma rede. O launcher se recusa a rodar como administrador quando o Windows permite reabrir como usuário comum.
 - **Contas**: em Opções, "Sair das contas dos sites" apaga os logins. O desinstalador do Windows pergunta se deve apagar tudo.
@@ -74,4 +74,4 @@ Os instaladores não ficam no repositório, porque o do Windows passa do limite 
 
 ## Situação
 
-Versão 2.7. Testada em Ubuntu 24.04 com páginas que imitam os sites; os botões de Globoplay e Spotify foram conferidos nas páginas reais, sem conta. O instalador do Windows, os players com conta e o joystick ainda precisam de teste em um computador real.
+Versão 2.7.1. Testada em Ubuntu 24.04 com páginas que imitam os sites; os botões de Globoplay e Spotify foram conferidos nas páginas reais, sem conta. O instalador do Windows, os players com conta e o joystick ainda precisam de teste em um computador real.

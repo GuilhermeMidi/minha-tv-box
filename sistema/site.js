@@ -1,7 +1,36 @@
 // Sites abertos dentro do launcher. O celular só mexe nesta janela, nunca no resto do computador.
 const { BrowserWindow, ipcMain, session } = require('electron');
 const path = require('path');
-let jan = null;
+const { ipInterno, hostInterno, ehIp } = require('./rede');
+let jan = null, liberado = null; // liberado: endereço da rede de casa que o dono adicionou no próprio computador
+
+// Um site da internet não pode falar com programas deste computador nem com aparelhos da casa,
+// mesmo que quem está com o celular abra um site feito para isso.
+const vistos = new Map();
+async function daCasa(s, u) {
+  const h = u.hostname;
+  if (hostInterno(h)) return true;
+  if (ehIp(h)) return false;
+  const v = vistos.get(h);
+  if (v && Date.now() - v.em < 30000) return v.r;
+  // O nome pode ser público e mesmo assim apontar para dentro de casa.
+  const r = await s.resolveHost(h).then(x => x.endpoints.some(e => ipInterno(e.address)), () => false);
+  if (vistos.size > 500) vistos.clear();
+  vistos.set(h, { r, em: Date.now() });
+  return r;
+}
+function vigiar(s) {
+  s.webRequest.onBeforeRequest((d, ok) => {
+    let u; try { u = new URL(d.url); } catch { return ok({ cancel: true }); }
+    if (['data:', 'blob:'].includes(u.protocol) || d.url.startsWith(ERRO)) return ok({});
+    if (!/^(https?|wss?):$/.test(u.protocol)) return ok({ cancel: true });
+    if (liberado && u.host === liberado) return ok({});
+    daCasa(s, u).then(r => ok({ cancel: r }), () => ok({ cancel: true }));
+  });
+  // Última conferência, pelo endereço que respondeu de verdade.
+  s.webRequest.onResponseStarted(d => { if (d.ip && ipInterno(d.ip) && !(liberado && new URL(d.url).host === liberado)) jan?.close(); });
+}
+const ERRO = require('url').pathToFileURL(path.join(__dirname, '..', 'src', 'site', 'erro.html')).href;
 const http = u => { try { return /^https?:$/.test(new URL(u).protocol); } catch { return false; } };
 
 exports.aberto = () => !!jan;
@@ -9,11 +38,12 @@ exports.emFoco = () => !!jan?.isFocused();
 exports.fechar = () => { const j = jan; jan = null; j?.destroy(); };
 exports.abrir = (url, { limites, icone, aoFechar, aoFocar, aoDigitar, aoSenha, aoShorts, aoVideo }) => {
   exports.fechar();
-  const s = session.fromPartition('persist:sites');
+  const s = session.fromPartition('persist:sites'), casa = new URL(url);
+  liberado = hostInterno(casa.hostname) ? casa.host : null;
   s.setPermissionRequestHandler((_w, p, ok) => ok(p === 'fullscreen'));
   s.setPermissionCheckHandler((_w, p) => p === 'fullscreen');
   s.setDevicePermissionHandler(() => false);
-  if (!s.semDownload) { s.semDownload = true; s.on('will-download', e => e.preventDefault()); }
+  if (!s.semDownload) { s.semDownload = true; vigiar(s); s.on('will-download', e => e.preventDefault()); }
   const j = jan = new BrowserWindow({
     ...limites, frame: false, fullscreen: true, backgroundColor: '#0B1526', icon: icone,
     webPreferences: { session: s, preload: path.join(__dirname, '..', 'src', 'site', 'navegar.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, safeDialogs: true, autoplayPolicy: 'no-user-gesture-required' }

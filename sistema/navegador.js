@@ -5,6 +5,9 @@ const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const WebSocket = require('ws');
+const { hostInterno } = require('./rede');
+// Endereços deste computador e da casa: os sites abertos por aqui não podem visitar.
+const DE_CASA = ['localhost', '*.localhost', '*.local', '0.', '10.', '127.', '169.254.', '192.168.', '[', ...Array.from({ length: 16 }, (_, i) => `172.${16 + i}.`)].map(h => ({ urlPattern: `http*://${h}*` }));
 const MUNDO = 'minha-tv-box';
 const CODIGO = `(() => { if (globalThis.__tvbox) return; const f = {}; globalThis.__tvbox = (c, ...a) => f[c]?.(null, ...a);
 const require = () => ({ ipcRenderer: { send: (...a) => tvboxEnviar(JSON.stringify(a)), on: (c, g) => { f[c] = g; } } });
@@ -91,6 +94,7 @@ async function tentar({ exe, args, env, url, perfil, fecharPerfil, registrar, ao
     const s = { id: sessionId, alvo: info.targetId };
     n.paginas.push(s);
     await envia('Page.enable', {}, sessionId);
+    await envia('Fetch.enable', { patterns: DE_CASA }, sessionId);
     await envia('Runtime.enable', {}, sessionId);
     await envia('Runtime.addBinding', { name: 'tvboxEnviar', executionContextName: MUNDO }, sessionId);
     await envia('Page.addScriptToEvaluateOnNewDocument', { source: `if (window.top === window) ${CODIGO}`, worldName: MUNDO, runImmediately: true }, sessionId);
@@ -105,6 +109,11 @@ async function tentar({ exe, args, env, url, perfil, fecharPerfil, registrar, ao
       return seguir();
     }
     if (m.method === 'Target.detachedFromTarget') { n.paginas = n.paginas.filter(x => x.id !== q.sessionId); return; }
+    if (m.method === 'Fetch.requestPaused') {
+      let h = 'localhost'; try { h = new URL(q.request.url).hostname; } catch { /* endereço estranho: recusa */ }
+      const recusa = hostInterno(h) && h !== new URL(n.url).hostname;
+      return envia(recusa ? 'Fetch.failRequest' : 'Fetch.continueRequest', { requestId: q.requestId, ...(recusa ? { errorReason: 'BlockedByClient' } : {}) }, m.sessionId).catch(() => {});
+    }
     if (m.method === 'Runtime.executionContextCreated' && s && q.context.name === MUNDO && q.context.auxData?.frameId === s.alvo) s.ctx = q.context.id;
     else if (m.method === 'Runtime.executionContextDestroyed' && s && s.ctx === q.executionContextId) s.ctx = null;
     else if (m.method === 'Runtime.bindingCalled' && s && q.executionContextId === s.ctx && s === n.paginas.at(-1)) {
