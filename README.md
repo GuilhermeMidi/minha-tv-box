@@ -68,7 +68,7 @@ Os instaladores não ficam no repositório, porque o do Windows passa do limite 
 - **Programas no celular**: a aba "Programas" mostra os blocos da tela inicial. O celular só abre o que já está nela.
 - **Controle dentro dos sites**: Globoplay, Spotify, HBO Max, Netflix e Prime Video abrem no Chrome, Edge, Brave, Vivaldi, Opera ou Chromium instalado, com perfil próprio do launcher. As setas, o OK, o Voltar e o texto do celular funcionam na página, e o celular mostra só os botões que o site tem naquele momento (Próxima, Curtir, Pular abertura, Ir para o ao vivo e outros). O launcher conversa com o navegador por um canal interno; se o navegador não aceitar, usa uma porta sorteada que só o próprio computador enxerga. Se nada disso der certo, o site abre sem as setas. Com o Firefox, os sites abrem, mas sem esse controle.
 - **Menu no celular**: no modo Padrão, o celular abre Opções, minimiza e fecha o launcher. Ao minimizar ou fechar, ele é desconectado e só volta quando o launcher for aberto no computador. Adicionar e editar blocos, trocar o modo e desligar o computador são só no computador.
-- **Descanso de tela**: relógio em fundo preto depois de 10 minutos na tela inicial. Dá para desligar em Opções.
+- **Descanso de tela**: relógio grande em fundo preto depois de 10 minutos na tela inicial. Ele desliza sem parar, para não marcar a TV. Dá para desligar em Opções.
 - **Sair das contas dos sites**: apaga os logins feitos pelo launcher, sem mexer nos navegadores do dia a dia.
 - **Copiar configuração**: salva os blocos e as opções em um arquivo para usar em outro computador. O arquivo não leva senhas nem o código do celular.
 

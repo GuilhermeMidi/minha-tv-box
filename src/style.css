@@ -120,9 +120,35 @@ h2 { font-size: 1.35rem; font-weight: 600; padding: 0 var(--lado); flex-shrink: 
 #grade:has(> :nth-child(7)) .bloco span { font-size: 1.5rem; } #grade:has(> :nth-child(7)) .capa img { width: 5rem; height: 5rem; }
 #grade:has(> :nth-child(7)) .capa.cheia img { width: 100%; height: 100%; }
 
-#descanso { position: fixed; inset: 0; background: #000; cursor: none; }
-#descanso > div { position: absolute; left: 30vw; top: 35vh; padding: 3rem; display: flex; align-items: center; gap: 3rem; transition: left 2s, top 2s; }
-#horaDescanso { font: 300 8rem/1 Unbounded, sans-serif; letter-spacing: -.05em; color: #8FA0BC; font-variant-numeric: tabular-nums; }
-#qrDescanso img { width: 11rem; opacity: .75; display: block; border-radius: .6rem; } #qrDescanso figcaption { font-size: 1.1rem; color: #8FA0BC; margin-top: .7rem; text-align: center; }
+/* Descanso: um relógio do tamanho da TV, que desliza sem parar. */
+@font-face { font-family: "Big Shoulders"; src: url(fonts/bigshoulders.woff2); font-weight: 100 900; }
+#descanso { position: fixed; inset: 0; background: #000; cursor: none; overflow: hidden; animation: surgir 1.6s ease-out; }
+/* Dois movimentos de tempos diferentes, um para cada lado: o caminho demora horas para se repetir. */
+#deriva { position: absolute; left: 0; top: 0; padding: 3vh 2.5vw; animation: lado 67s ease-in-out infinite alternate; will-change: transform; }
+#deriva, #deriva > div { width: max-content; }
+#deriva > div { animation: altura 43s ease-in-out infinite alternate; will-change: transform; }
+@keyframes surgir { from { opacity: 0; } }
+@keyframes lado { from { transform: translateX(0); } to { transform: translateX(calc(100vw - 100%)); } }
+@keyframes altura { from { transform: translateY(0); } to { transform: translateY(calc(94vh - 100%)); } }
+#letreiro { position: relative; isolation: isolate; overflow: hidden; background: #000; }
+#horaDescanso { display: flex; clip-path: inset(5px); color: #fff; font: 900 min(32vw, 60vh)/.92 "Big Shoulders", Unbounded, sans-serif; }
+#horaDescanso span { position: relative; width: .52em; height: .92em; }
+#horaDescanso b { position: absolute; top: 0; left: 50%; translate: -50%; font-weight: inherit; }
+#horaDescanso .pontos { width: .3em; animation: respirar 4s ease-in-out infinite alternate; }
+@keyframes respirar { from { opacity: 1; } to { opacity: .45; } }
+/* O número velho sobe e o novo entra por baixo. */
+#horaDescanso .sai { animation: sai 1.1s cubic-bezier(.7, 0, .2, 1) forwards; } #horaDescanso .entra { animation: entra 1.1s cubic-bezier(.7, 0, .2, 1); }
+@keyframes sai { to { transform: translateY(-104%); } } @keyframes entra { from { transform: translateY(104%); } }
+/* Uma cor só: o azul do launcher, do quase branco ao azul, passando devagar pelos números. */
+#correnteza { position: absolute; inset: 3px; mix-blend-mode: multiply; overflow: hidden; }
+#correnteza i { position: absolute; top: 0; bottom: 0; left: 0; width: 400%; background: linear-gradient(100deg, #E6EFFF, #7FAEFF 25%, #E6EFFF 50%, #7FAEFF 75%, #E6EFFF); animation: correr 48s linear infinite; will-change: transform; }
+@keyframes correr { to { transform: translateX(-50%); } }
+#pe { display: flex; align-items: center; justify-content: space-between; gap: 3rem; margin-top: 1.4vh; padding: 0 .6rem; color: #8FA0BC; }
+#dataDescanso { font-size: max(1.7rem, 3.2vh); }
+#qrDescanso { display: flex; align-items: center; gap: 1.2rem; flex-direction: row-reverse; } #qrDescanso img { width: 9.5rem; opacity: .75; display: block; border-radius: .6rem; } #qrDescanso figcaption { font-size: 1.3rem; }
+/* Com as animações do sistema desligadas, o relógio continua deslizando devagar (é o que protege a tela), sem os números rolarem. */
+@media (prefers-reduced-motion: reduce) {
+  #deriva { animation-duration: 67s !important; } #deriva > div { animation-duration: 43s !important; } #correnteza i { animation-duration: 48s !important; } #horaDescanso .pontos { animation: none !important; }
+}
 
 #inicio > [hidden] { display: none !important; }

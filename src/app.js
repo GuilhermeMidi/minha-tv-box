@@ -365,30 +365,43 @@ function telaOpcoes() {
     } catch (e) { avisar(/não é uma configuração/.test(e.message) ? e.message + '.' : 'Não consegui ler esse arquivo.'); }
   });
   for (const l of [lModo, lReabrir, lWifi, lCopiar, lUsar]) if (l) l.dataset.soaqui = 1;
-  painel('Opções', lista(lModo, lReabrir, lWifi, liga('Sons de navegação', 'sons'), liga('Abrir junto com o computador', 'iniciarComSistema'), lDicas, estado.windows ? liga('Joystick vira mouse nos sites', 'mouseJoystick') : null, liga('Descanso de tela depois de 10 minutos', 'descanso'), tela, lContas, lCopiar, lUsar),
+  painel('Opções', lista(lModo, lReabrir, lWifi, liga('Sons de navegação', 'sons'), liga('Abrir junto com o computador', 'iniciarComSistema'), lDicas, estado.windows ? liga('Joystick vira mouse nos sites', 'mouseJoystick') : null, liga('Descanso de tela depois de 10 minutos', 'descanso'), linha('Ver o descanso de tela agora', () => { fecharPaineis(false); descansar(); }), tela, lContas, lCopiar, lUsar),
     estado.atalhoOk ? null : el('p', { textContent: 'O atalho Ctrl + Alt + H não pôde ser ligado neste computador. Volte para cá pelo celular, pelo joystick ou abrindo o launcher de novo.' })).dataset.celular = 1;
 }
 
 /* ---------- Descanso de tela: evita marcar a TV quando ninguém está usando ---------- */
 const PARADO = 10 * 60 * 1000;
-let ultimoUso = Date.now(), descansando = false;
+let ultimoUso = Date.now(), descansando = false, comecou = 0;
 function acordar() { // devolve true se o toque serviu só para acordar
   ultimoUso = Date.now();
   if (!descansando) return false;
   descansando = false; $('#descanso').hidden = true;
   return true;
 }
+// Troca só os números que mudaram: o velho sobe e o novo entra por baixo.
+function relogioDescanso() {
+  const h = $('#hora').textContent, r = $('#horaDescanso');
+  $('#dataDescanso').textContent = $('#data').textContent;
+  if (r.dataset.h === h) return;
+  if (r.children.length !== h.length) r.replaceChildren(...[...h].map(c => el('span', { className: c === ':' ? 'pontos' : '' }, el('b', { textContent: c }))));
+  else [...h].forEach((c, i) => {
+    const s = r.children[i], velho = s.lastChild;
+    if (velho.textContent === c) return;
+    velho.className = 'sai';
+    const novo = el('b', { className: 'entra', textContent: c });
+    s.append(novo); setTimeout(() => velho.remove(), 1200);
+  });
+  r.dataset.h = h; r.setAttribute('aria-label', h);
+}
+function descansar() {
+  descansando = true; comecou = Date.now();
+  $('#qrDescanso').hidden = !(estado.modo === 'simples' && qrAtual);
+  if (!$('#qrDescanso').hidden) $('#qrDescanso img').src = qrAtual;
+  relogioDescanso(); $('#descanso').hidden = false;
+}
 function verDescanso() {
-  if (descansando) {
-    const c = $('#descanso > div'), r = c.getBoundingClientRect();
-    if (Date.now() % 30000 < 1000) { c.style.left = Math.random() * Math.max(0, innerWidth - r.width) + 'px'; c.style.top = Math.random() * Math.max(0, innerHeight - r.height) + 'px'; }
-    $('#horaDescanso').textContent = $('#hora').textContent;
-  } else if (config?.descanso && !pilha.length && !movendo && !ajuste && Date.now() - ultimoUso > PARADO) {
-    descansando = true;
-    $('#qrDescanso').hidden = !(estado.modo === 'simples' && qrAtual);
-    if (!$('#qrDescanso').hidden) $('#qrDescanso img').src = qrAtual;
-    $('#horaDescanso').textContent = $('#hora').textContent; $('#descanso').hidden = false;
-  }
+  if (descansando) relogioDescanso();
+  else if (config?.descanso && !pilha.length && !movendo && !ajuste && Date.now() - ultimoUso > PARADO) descansar();
 }
 setInterval(verDescanso, 1000);
 
@@ -533,7 +546,7 @@ addEventListener('contextmenu', e => e.preventDefault());
 
 let mexeu = 0;
 addEventListener('mousemove', async e => {
-  if (Math.abs(e.movementX) + Math.abs(e.movementY) < 3) return;
+  if (Math.abs(e.movementX) + Math.abs(e.movementY) < 3 || (descansando && Date.now() - comecou < 1200)) return;
   acordar();
   const agora = Date.now();
   if (agora - mexeu > 400) { mexeu = agora; if (!await chamar('usandoCelular').catch(() => false)) usar('mouse'); else usar('celular'); chamar('aqui').catch(() => {}); }
