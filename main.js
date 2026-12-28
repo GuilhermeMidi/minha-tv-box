@@ -290,11 +290,16 @@ rota('primeiroModo', async m => {
 });
 rota('reabrir', () => { app.relaunch(); app.quit(); });
 rota('voltarAoLauncher', voltarAoLauncher);
+let vistaEm = 0, publica = false;
+async function redePublica() {
+  if (sistema.redePublica && Date.now() - vistaEm > 30000) { vistaEm = Date.now(); publica = await sistema.redePublica(); }
+  return publica;
+}
 rota('celular', async acao => {
   if (acao === 'ligar') { await ligarCelular(); config.celular = true; salvar(); }
   if (acao === 'desligar') { celular.desligar(); config.celular = false; salvar(); }
   if (acao === 'trocar') { celular.desligar(); config.chave = celular.novaChave(); salvar(); await ligarCelular(); }
-  return celular.info();
+  return { ...await celular.info(), redePublica: await redePublica() };
 });
 // Joystick como mouse, só enquanto um site aberto pelo launcher está na frente.
 rota('joystick', async e => {

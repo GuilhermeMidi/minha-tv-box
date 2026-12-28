@@ -353,6 +353,7 @@ function ajustar(liga) {
   if (liga) avisar('Ajustes abertos. Aperte F2 de novo para voltar à tela simples.');
 }
 $('#bPronto').onclick = () => ajustar(false);
+const REDE_PUBLICA = 'Para o celular conectar, marque esta rede como Privada: Configurações do Windows, Rede e Internet, Propriedades.';
 let qrAtual = null;
 async function atualizarQr() {
   if (estado.modo !== 'simples') return;
@@ -362,7 +363,7 @@ async function atualizarQr() {
     $('#quadroQr').replaceChildren(i.qr ? el('img', { src: i.qr, alt: 'Código para usar o celular como controle' }) : i.rede === false ? 'Esperando a internet deste computador…' : 'Preparando o código…');
   }
   $('#passoWifi').textContent = config.wifi ? `Ligue o celular no Wi-Fi ${config.wifi}` : 'Ligue o celular no Wi-Fi daqui';
-  $('#situacao').textContent = i.conectados ? 'Celular conectado' : '';
+  $('#situacao').textContent = i.conectados ? 'Celular conectado' : i.redePublica ? REDE_PUBLICA : '';
   $('#situacao').className = i.conectados ? 'ok' : '';
 }
 function escolherModo() {
@@ -400,7 +401,7 @@ async function telaCelular() {
         el('li', {}, 'Use as setas e o ', el('strong', { textContent: 'OK' }), ' para escolher. ', el('strong', { textContent: 'Início' }), ' volta para cá.'))),
       el('p', { id: 'qtd', textContent: textoQtd(i.conectados) })] : [el('p', { textContent: 'Este computador está sem rede. Conecte no Wi-Fi ou no cabo e abra esta tela de novo.' })]),
       lista(desl, nova),
-      el('p', { textContent: (estado.windows ? 'Se o Windows perguntar, permita o acesso em redes privadas. ' : '') + 'Quem tiver o código controla só o launcher, os sites abertos nele e o volume.' }));
+      el('p', { textContent: (i.redePublica && !i.conectados ? REDE_PUBLICA + ' ' : '') + 'Quem tiver o código controla só o launcher, os sites abertos nele e o volume.' }));
     desl.focus();
   };
   await mostrar();

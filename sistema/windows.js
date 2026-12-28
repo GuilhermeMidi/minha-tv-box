@@ -1,4 +1,4 @@
-const { spawn } = require('child_process');
+const { spawn, execFile } = require('child_process');
 const { shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -50,6 +50,12 @@ module.exports = ({ pasta, dados, iniciar }) => {
         return exe ? [{ id, nome, exe, perfil: path.join(dados, 'navegador-' + id) }] : [];
       });
     },
+    // A permissão do instalador só vale em rede "Privada"; avisa quando o Windows marcou esta rede como "Pública".
+    redePublica: () => new Promise(ok => {
+      const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+      execFile(exe, ['-NoProfile', '-NonInteractive', '-Command', '(Get-NetConnectionProfile).NetworkCategory'], { windowsHide: true, timeout: 15000 },
+        (e, s) => ok(!e && /Public/.test(s) && !/Private|DomainAuthenticated/.test(s)));
+    }),
     fechar: pid => spawn('taskkill', ['/PID', String(pid)], { windowsHide: true }).on('error', () => {}),
     desligar: () => spawn('shutdown', ['/s', '/t', '0'], { windowsHide: true }),
     filtroArquivo: [{ name: 'Programas e atalhos', extensions: ['exe', 'lnk', 'url', 'bat'] }]

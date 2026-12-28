@@ -5,6 +5,7 @@ SetCompressor /SOLID lzma
 !include LogicLib.nsh
 !define NOME "Minha TV Box"
 !define CHAVE "Software\Microsoft\Windows\CurrentVersion\Uninstall\MinhaTVBox"
+!define REGRA "Minha TV Box (controle pelo celular)"
 !define INICIO "Software\Microsoft\Windows\CurrentVersion\Run"
 Name "${NOME}"
 OutFile "../dist/Minha-TV-Box-Windows.exe"
@@ -50,7 +51,7 @@ Function PaginaModo
   Pop $RSimples
   ${NSD_CreateLabel} 14u 70u 90% 24u "Para outras pessoas usarem. Blocos grandes e o código do celular sempre na tela, sem botões de ajuste."
   Pop $0
-  ${NSD_CreateLabel} 0 106u 100% 24u "O launcher abre sozinho quando o Windows iniciar. Você pode trocar o modo depois, em Opções."
+  ${NSD_CreateLabel} 0 100u 100% 40u "O launcher abre sozinho quando o Windows iniciar. Você pode trocar o modo depois, em Opções.$\r$\n$\r$\nNo final, o Windows vai pedir permissão: clique em Sim para o celular poder se conectar ao launcher. O firewall continua ligado."
   Pop $0
   ${If} $Modo == "simples"
     ${NSD_Check} $RSimples
@@ -79,11 +80,15 @@ Section
   FileWrite $0 $Modo
   FileClose $0
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
+  ; Permite o controle pelo celular: só este programa, só estas portas, só em rede privada e só para aparelhos da mesma rede.
+  ; Antes apaga as regras antigas deste mesmo programa, porque um bloqueio salvo venceria a permissão.
+  DetailPrint "Pedindo permissão para o controle pelo celular..."
+  ExecShellWait "runas" "$SYSDIR\cmd.exe" '/s /c "netsh advfirewall firewall delete rule name=all program="$INSTDIR\${NOME}.exe" & netsh advfirewall firewall add rule name="${REGRA}" dir=in action=allow program="$INSTDIR\${NOME}.exe" protocol=TCP localport=8770-8775 remoteip=localsubnet profile=private"' SW_HIDE
   CreateShortCut "$DESKTOP\${NOME}.lnk" "$INSTDIR\${NOME}.exe"
   CreateShortCut "$SMPROGRAMS\${NOME}.lnk" "$INSTDIR\${NOME}.exe"
   WriteRegStr HKCU "${INICIO}" "MinhaTVBox" '"$INSTDIR\${NOME}.exe" --inicio'
   WriteRegStr HKCU "${CHAVE}" DisplayName "${NOME}"
-  WriteRegStr HKCU "${CHAVE}" DisplayVersion "2.2.0"
+  WriteRegStr HKCU "${CHAVE}" DisplayVersion "2.2.1"
   WriteRegStr HKCU "${CHAVE}" DisplayIcon "$INSTDIR\${NOME}.exe"
   WriteRegStr HKCU "${CHAVE}" UninstallString '"$INSTDIR\Desinstalar.exe"'
 SectionEnd
@@ -94,6 +99,7 @@ Section Uninstall
   Delete "$DESKTOP\${NOME}.lnk"
   Delete "$SMPROGRAMS\${NOME}.lnk"
   DeleteRegValue HKCU "${INICIO}" "MinhaTVBox"
+  ExecShellWait "runas" "$SYSDIR\netsh.exe" 'advfirewall firewall delete rule name="${REGRA}"' SW_HIDE
   DeleteRegKey HKCU "${CHAVE}"
   ; Caminho fixo: nunca apaga outra pasta.
   SetOutPath "$TEMP"

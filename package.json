@@ -1,6 +1,6 @@
 {
   "name": "minha-tv-box",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "Launcher no estilo TV Box",
   "main": "main.js",
   "scripts": {
