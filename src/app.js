@@ -125,6 +125,7 @@ function novoBloco(item) {
   return b;
 }
 function desenhar(focar) {
+  mandarCatalogo();
   document.body.classList.toggle('simples', simples());
   $('#facil').hidden = !simples(); $('#bPronto').hidden = !ajuste;
   $('#grade').replaceChildren();
@@ -151,7 +152,7 @@ const gravar = () => (mandarCatalogo(), chamar('salvarItens', config.itens)).cat
 async function abrir(item) {
   if (Date.now() - abrindo < 1500) return; // evita abrir duas vezes no toque duplo
   abrindo = Date.now(); som(660, .12); avisar(`Abrindo ${item.nome}…`);
-  try { await chamar('abrir', item); siteAberto = item.tipo !== 'site' ? false : item.navegador === 'interno' ? 'interno' : 'externo'; }
+  try { siteAberto = await chamar('abrir', item) || false; }
   catch { avisar(`${item.nome} não abriu. ${item.tipo === 'site' ? 'Confira o link e o navegador em Editar bloco.' : 'Ele pode ter sido desinstalado ou mudado de lugar.'}`); }
 }
 function descricao(item) {
@@ -293,6 +294,7 @@ async function abaProgramas(corpo) {
   const manual = linha('Escolher um arquivo do computador…', async () => {
     const r = await chamar('escolherArquivo'); if (r) incluir({ tipo: 'arquivo', nome: r.nome, alvo: r.alvo });
   });
+  manual.dataset.soaqui = 1;
   let apps;
   try { apps = await chamar('listarApps', true); }
   catch { return area.replaceChildren(el('p', { textContent: 'Não consegui ler a lista de programas. Escolha o arquivo do programa abaixo.' }), manual); }
@@ -383,7 +385,7 @@ function telaOpcoes() {
       avisar(r.fora.length ? `Configuração aplicada. Não estão instalados aqui: ${r.fora.join(', ')}.` : 'Configuração aplicada.');
     } catch (e) { avisar(/não é uma configuração/.test(e.message) ? e.message + '.' : 'Não consegui ler esse arquivo.'); }
   });
-  painel('Opções', lista(lModo, lReabrir, lWifi, liga('Sons de navegação', 'sons'), liga('Abrir junto com o computador', 'iniciarComSistema'), lDicas, liga('Joystick vira mouse nos sites', 'mouseJoystick'), liga('Descanso de tela depois de 10 minutos', 'descanso'), tela, lContas, lCopiar, lUsar),
+  painel('Opções', lista(lModo, lReabrir, lWifi, liga('Sons de navegação', 'sons'), liga('Abrir junto com o computador', 'iniciarComSistema'), lDicas, liga('Joystick vira mouse nos sites', 'mouseJoystick'), liga('Celular pode adicionar programas e sites', 'celularAdiciona'), liga('Descanso de tela depois de 10 minutos', 'descanso'), tela, lContas, lCopiar, lUsar),
     estado.atalhoOk ? null : el('p', { textContent: 'O atalho Ctrl + Alt + H não pôde ser ligado neste computador. Volte para cá pelo celular, pelo joystick ou abrindo o launcher de novo.' }));
 }
 
@@ -485,7 +487,7 @@ $('#bCelular').onclick = telaCelular; $('#bOpcoes').onclick = telaOpcoes; $('#bS
 /* ---------- Navegação por setas (teclado, controle remoto e joystick) ---------- */
 function andar(dir, soBlocos) {
   if (movendo) return mover(dir);
-  const raiz = pilha.at(-1) || inicio, todos = [...raiz.querySelectorAll('.f')].filter(e => e.offsetParent && (!soBlocos || itemDe(e))), atual = document.activeElement;
+  const raiz = pilha.at(-1) || inicio, todos = [...raiz.querySelectorAll('.f')].filter(e => e.offsetParent && (!soBlocos || itemDe(e) || e.classList.contains('mais'))), atual = document.activeElement;
   if (!todos.includes(atual)) return todos[0]?.focus();
   const a = atual.getBoundingClientRect(), hor = dir === 'ArrowLeft' || dir === 'ArrowRight', s = dir === 'ArrowRight' || dir === 'ArrowDown' ? 1 : -1;
   let melhor, nota = Infinity;
@@ -560,19 +562,37 @@ for (const t of Object.values(trilhos)) t.addEventListener('wheel', e => { if (e
 addEventListener('focus', () => { if (estado && !document.activeElement?.matches('.f')) (pilha.at(-1)?.querySelector('.f') || blocoDe(ultimoUid) || inicio.querySelector('.bloco'))?.focus({ preventScroll: true }); });
 
 /* Celular (e a tecla voltar de alguns controles de TV) */
+// Telas de adicionar abertas a partir do botão "+": as únicas que o celular pode usar, e só com a opção ligada.
+const adicionando = () => config.celularAdiciona && !simples() && ['Adicionar programa', 'Adicionar site', 'Sites prontos'].includes(pilha.at(-1).querySelector('h1')?.textContent);
 tv.aoComando(c => {
   if (c.startsWith('abriu-')) { siteAberto = { 'abriu-interno': 'interno', 'abriu-externo': 'externo' }[c] || false; acordar(); return; }
   if (acordar() && c !== 'celular') return;
   if (c === 'voltar-tv') { usar('tv'); return voltar(); }
   usar('celular');
   if (escolhendo) return;
-  // O celular só escolhe e abre o que já está na tela inicial. Adicionar, editar, opções e sair ficam para quem está no computador.
+  // O celular escolhe e abre o que já está na tela inicial. Adicionar só com a opção ligada no computador; opções e sair, nunca.
+  if (pilha.length && adicionando()) {
+    const a = document.activeElement;
+    if (c.startsWith('texto:')) { const f = a.matches('input') ? a : pilha.at(-1).querySelector('input'); if (f) { f.value = c.slice(6); f.dispatchEvent(new Event('input')); f.focus(); } return; }
+    const seta = { cima: 'ArrowUp', baixo: 'ArrowDown', esquerda: 'ArrowLeft', direita: 'ArrowRight' }[c];
+    if (seta) return andar(seta);
+    if (c === 'voltar') return voltar();
+    if (c === 'ok' && a.dataset.soaqui) return avisar('Para escolher um arquivo, use o teclado ou o mouse do computador.');
+    if (c === 'ok') return a.matches('input') ? andar('ArrowDown') : a.click();
+    return;
+  }
+  if (c.startsWith('texto:')) return;
   if (pilha.length) {
     if (pilha.at(-1) !== painelCelular) return c === 'celular' ? undefined : avisar('Feche esta tela no computador para usar o celular.');
     fecharPaineis(false);
   }
   if (movendo || c === 'celular') return;
   const atual = document.activeElement, seta = { cima: 'ArrowUp', baixo: 'ArrowDown', esquerda: 'ArrowLeft', direita: 'ArrowRight' }[c];
+  if (atual.classList.contains('mais') && !simples()) {
+    if (seta) return andar(seta, true);
+    if (c === 'ok') return config.celularAdiciona ? atual.click() : avisar('Para adicionar pelo celular, ligue "Celular pode adicionar programas e sites" em Opções, no computador.');
+    return;
+  }
   if (!itemDe(atual)) { const b = inicio.querySelector('.bloco[data-uid]:not([data-uid=undefined])'); if (b) { b.focus({ preventScroll: true }); revelar(b); } return; }
   if (seta) andar(seta, true); else if (c === 'ok') abrir(itemDe(atual));
 });

@@ -36,13 +36,15 @@ function conectar() {
     if (m.lugar) {
       lugar = m.lugar;
       estado({ launcher: 'Conectado à tela inicial', site: 'Conectado ao site', programa: 'Programa aberto. As setas voltam à tela inicial.', navegador: 'Aberto no navegador. Toque em Início para sair.' }[lugar]);
-      $('#texto').disabled = $('#falar').disabled = lugar !== 'site';
+      $('#texto').disabled = $('#falar').disabled = !m.escreve;
       $('[data-k=play]').disabled = lugar === 'launcher';
       for (const b of document.querySelectorAll('#disco button, [data-k=voltar]')) b.disabled = lugar === 'navegador';
     }
     if (Array.isArray(m.programas)) listarProgramas(m.programas);
     for (const c of ['shorts', 'video']) if (c in m) document.querySelectorAll(`[data-se=${c}]`).forEach(e => { e.hidden = !m[c]; });
     if ('shorts' in m) $('[data-k=play]').parentElement.hidden = m.shorts; // nos Shorts, OK já pausa
+    // Só aparecem os botões que o site aberto tem naquele momento.
+    if (Array.isArray(m.botoes)) for (const f of document.querySelectorAll('[data-extras]')) { for (const b of f.children) b.hidden = !m.botoes.includes(b.dataset.k); f.hidden = [...f.children].every(b => b.hidden); }
     if ('pular' in m) $('#pular').hidden = !m.pular;
     if ('senha' in m) modoSenha(m.senha);
     if (m.digitar) { $('#texto').focus(); estado('Escreva ou fale, e toque em Enviar'); }

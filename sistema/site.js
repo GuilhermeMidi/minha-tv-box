@@ -29,7 +29,9 @@ exports.abrir = (url, { limites, icone, aoFechar, aoFocar, aoDigitar, aoSenha, a
     const p = { x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1 };
     c.sendInputEvent({ type: 'mouseMove', x: p.x, y: p.y }); c.sendInputEvent({ type: 'mouseDown', ...p }); c.sendInputEvent({ type: 'mouseUp', ...p });
   });
-  c.ipc.on('site-video', (_e, v) => aoVideo({ video: v?.video === true, pular: v?.pular === true }));
+  c.ipc.on('site-video', (_e, v) => aoVideo(v));
+  c.ipc.on('site-mover', (_e, x, y) => { if (Number.isFinite(x) && Number.isFinite(y)) c.sendInputEvent({ type: 'mouseMove', x: Math.round(x), y: Math.round(y) }); });
+  c.ipc.on('site-tecla', (_e, t) => { if (['ArrowRight', 'ArrowLeft', 'Escape', ' ', 'f'].includes(t)) { const keyCode = { ArrowRight: 'Right', ArrowLeft: 'Left', ' ': 'Space' }[t] || t; c.sendInputEvent({ type: 'keyDown', keyCode }); c.sendInputEvent({ type: 'keyUp', keyCode }); } });
   c.ipc.on('site-shorts', (_e, v) => aoShorts(v === true));
   c.ipc.on('site-senha', (_e, v) => aoSenha(v === true));
   c.ipc.on('site-digitar', () => aoDigitar());
