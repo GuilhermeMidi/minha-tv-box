@@ -56,5 +56,5 @@ exit 0
 F
 chmod 755 $R/DEBIAN/postinst
 find $R -type d -exec chmod 755 {} +
-dpkg-deb --root-owner-group -Zxz --build $R "$D/minha-tv-box-zorin.deb"
+dpkg-deb --root-owner-group -Zxz --build $R "$D/Minha-TV-Box-Linux.deb"
 rm -rf $R

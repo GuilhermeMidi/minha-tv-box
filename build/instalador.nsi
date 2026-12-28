@@ -7,7 +7,7 @@ SetCompressor /SOLID lzma
 !define CHAVE "Software\Microsoft\Windows\CurrentVersion\Uninstall\MinhaTVBox"
 !define INICIO "Software\Microsoft\Windows\CurrentVersion\Run"
 Name "${NOME}"
-OutFile "../dist/Instalar Minha TV Box.exe"
+OutFile "../dist/Minha-TV-Box-Windows.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\${NOME}"
 BrandingText " "
