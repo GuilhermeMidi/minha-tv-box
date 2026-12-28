@@ -13,18 +13,21 @@ const comSite = () => site.aberto() || externo.aberto();
 // Mantém a leitura do joystick viva mesmo com outro app cobrindo a tela.
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWindowOcclusion');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
-if (process.env.TVBOX_DATA) app.setPath('userData', process.env.TVBOX_DATA);
+if (process.env.TVBOX_DATA && !app.isPackaged) app.setPath('userData', process.env.TVBOX_DATA);
 if (!app.requestSingleInstanceLock()) app.exit();
+app.on('web-contents-created', (_e, c) => c.on('will-attach-webview', e => e.preventDefault()));
 
 const WIN = process.platform === 'win32';
 const pasta = app.isPackaged ? process.resourcesPath : __dirname;
 const dados = app.getPath('userData');
-fs.mkdirSync(dados, { recursive: true });
+fs.mkdirSync(dados, { recursive: true, mode: 0o700 });
+if (!WIN) fs.chmodSync(dados, 0o700); // logins e chave do celular: só o dono da conta lê
+fs.rmSync(path.join(dados, 'apps.json'), { force: true }); // lista de programas das versões antigas
 const arqConfig = path.join(dados, 'config.json');
 const dirIcones = path.join(dados, 'icones');
 const sistema = require(WIN ? './sistema/windows' : './sistema/linux')({ pasta, dados, iniciar });
 
-let win, config, cacheApps = null, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', senhaNoSite = false, shortsNoSite = false, videoNoSite = {}, modoAtual = null, atalhoOk = false, ultimoCelular = 0;
+let win, config, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', senhaNoSite = false, shortsNoSite = false, videoNoSite = {}, modoAtual = null, atalhoOk = false, ultimoCelular = 0;
 
 const PADRAO = {
   versao: 7, sons: true, iniciarComSistema: true, modo: null, wifi: '', tela: null, dicas: 'auto', mouseJoystick: true, descanso: true, celularAdiciona: true,
@@ -96,21 +99,14 @@ function iniciar(exe, args, env) {
   });
 }
 
-const rota = (n, f) => ipcMain.handle(n, async (_e, ...a) => {
+// Só a tela do launcher pode pedir coisas aqui. Um site aberto, mesmo invadido, é recusado.
+const rota = (n, f) => ipcMain.handle(n, async (e, ...a) => {
+  if (!win || e.sender !== win.webContents || e.senderFrame !== win.webContents.mainFrame) return { ok: false, erro: 'Recusado' };
   try { return { ok: true, valor: await f(...a) }; }
   catch (e) { registrar(n, e); return { ok: false, erro: e.message }; }
 });
 
 /* ---------- Programas e ícones ---------- */
-const LIXO = /desinstal|uninstall|readme|leia-me|release notes|\bhelp\b|\bajuda\b|manual|documentation|website/i;
-async function listarApps() {
-  if (cacheApps) return cacheApps;
-  const vistos = new Set();
-  cacheApps = (await sistema.listarApps())
-    .filter(a => !LIXO.test(a.nome) && !vistos.has(a.id) && vistos.add(a.id))
-    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  return cacheApps;
-}
 const nomeIcone = c => path.join(dirIcones, crypto.createHash('sha1').update('2:' + c).digest('hex') + '.img');
 function lerImagem(arq) {
   try {
@@ -119,6 +115,21 @@ function lerImagem(arq) {
     const tipo = b[0] === 0x89 ? 'png' : b[0] === 0xFF ? 'jpeg' : b.toString('latin1', 8, 12) === 'WEBP' ? 'webp' : b[0] === 0 ? 'x-icon' : b.toString('latin1', 0, 3) === 'GIF' ? 'gif' : 'svg+xml';
     return `data:image/${tipo};base64,${b.toString('base64')}`;
   } catch { return null; }
+}
+const naPastaDeIcones = p => typeof p === 'string' && path.dirname(path.resolve(p)) === dirIcones;
+// Confere cada bloco antes de guardar. Programas: só os que já estavam na tela inicial; não dá para criar um novo.
+function limparItens(l) {
+  if (!Array.isArray(l)) throw new Error('Lista inválida');
+  return l.slice(0, 200).flatMap(i => {
+    const nome = String(i?.nome || '').slice(0, 40), uid = String(i?.uid || '');
+    if (!nome || !/^[\w-]{1,64}$/.test(uid)) return [];
+    const base = { uid, tipo: i.tipo, nome, icone: naPastaDeIcones(i.icone) ? i.icone : null };
+    if (i.tipo === 'site') {
+      let u; try { u = new URL(i.alvo); } catch { return []; }
+      return /^https?:$/.test(u.protocol) ? [{ ...base, alvo: u.href, navegador: /^[a-z]{1,12}$/.test(i.navegador) ? i.navegador : 'interno', cheia: !!i.cheia }] : [];
+    }
+    return config.itens.some(x => x.uid === uid && x.tipo === i.tipo && x.alvo === i.alvo) ? [{ ...base, alvo: i.alvo }] : [];
+  });
 }
 async function iconesDe(itens) {
   fs.mkdirSync(dirIcones, { recursive: true });
@@ -132,7 +143,16 @@ const LOJA = {
   'netflix.com': [363590051, /netflix/i], 'primevideo.com': [545519333, /prime/i], 'open.spotify.com': [324684580, /spotify/i],
   'youtube.com': [544007664, /youtube/i], 'music.youtube.com': [1017492454, /youtube/i], 'disneyplus.com': [1446075923, /disney/i], 'twitch.tv': [460177396, /twitch/i]
 };
-const pegar = (x, ms = 7000) => net.fetch(x, { signal: AbortSignal.timeout(ms) });
+// Busca na internet com limite de tempo e de tamanho, e só http(s).
+async function pegar(x, max = 3e6) {
+  if (!/^https?:\/\//i.test(x)) throw new Error('endereço recusado');
+  const r = await net.fetch(x, { signal: AbortSignal.timeout(7000), credentials: 'omit' }), partes = []; let tam = 0;
+  for await (const p of r.body || []) { tam += p.length; if (tam > max) throw new Error('grande demais'); partes.push(p); }
+  const b = Buffer.concat(partes);
+  return { ok: r.ok, url: r.url, headers: r.headers, buffer: b, text: () => b.toString('utf8'), json: () => JSON.parse(b.toString('utf8')) };
+}
+// Um site da internet não pode mandar o launcher visitar aparelhos da sua casa (o roteador, por exemplo).
+const interno = h => /^(localhost|.*\.(local|lan|home|internal)|\[.*\]|127\..*|10\..*|192\.168\..*|169\.254\..*|0\..*|172\.(1[6-9]|2\d|3[01])\..*)$/i.test(h) || !h.includes('.');
 const buscando = new Map();
 function iconeSite(url) {
   const u = new URL(url), canal = /(^|\.)youtube\.com$/.test(u.hostname) && /^\/(@[^/]+|(?:channel|c|user)\/[^/]+)/.exec(u.pathname)?.[0];
@@ -159,13 +179,13 @@ async function baixarLogo(u, canal, arq) {
   const oficial = candidatos.length > 0;
   if (!oficial && !canal) try {
     const r = await pegar(u.origin), html = (await r.text()).slice(0, 400000), base = r.url || u.origin;
-    const junta = (href, t) => { const x = new URL(href.trim().replaceAll('&amp;', '&'), base); if (/^https?:$/.test(x.protocol)) candidatos.push({ url: x.href, t }); };
+    const junta = (href, t) => { const x = new URL(href.trim().replaceAll('&amp;', '&'), base); if (/^https?:$/.test(x.protocol) && (x.hostname === u.hostname || !interno(x.hostname))) candidatos.push({ url: x.href, t }); };
     for (const [tag] of html.matchAll(/<link\b[^>]*>/gi)) {
       const at = n => new RegExp(`\\b${n}\\s*=\\s*["']?([^"'>]+)`, 'i').exec(tag)?.[1];
       const rel = at('rel') || '', href = at('href');
       if (!href) continue;
       if (/manifest/i.test(rel)) {
-        try { const man = new URL(href, base); for (const k of (await (await pegar(man.href)).json()).icons || []) if (!/monochrome/.test(k.purpose || '')) junta(new URL(k.src, man).href, Math.min(parseInt(k.sizes) || 0, 512)); } catch { /* sem manifesto */ }
+        try { const man = new URL(href, base); if (man.hostname !== u.hostname && interno(man.hostname)) continue; for (const k of (await (await pegar(man.href)).json()).icons || []) if (!/monochrome/.test(k.purpose || '')) junta(new URL(k.src, man).href, Math.min(parseInt(k.sizes) || 0, 512)); } catch { /* sem manifesto */ }
       } else if (/icon/i.test(rel) && !/mask-icon/i.test(rel)) junta(href, /apple/i.test(rel) ? 180 : /\.svg/i.test(href) ? 170 : parseInt(at('sizes')) || 16);
     }
   } catch (e) { registrar('icone do site', e); }
@@ -176,7 +196,7 @@ async function baixarLogo(u, canal, arq) {
     try {
       const r = await pegar(c);
       if (!r.ok || !/^image\//.test(r.headers.get('content-type') || '')) continue;
-      const b = Buffer.from(await r.arrayBuffer()), svg = /svg/.test(r.headers.get('content-type')), t = svg ? 512 : nativeImage.createFromBuffer(b).getSize().width || 32;
+      const b = r.buffer, svg = /svg/.test(r.headers.get('content-type')), t = svg ? 512 : nativeImage.createFromBuffer(b).getSize().width || 32;
       if (t > tam) { melhor = b; tam = t; }
       if (tam >= 128) break; // já está nítido
     } catch (e) { registrar('icone ' + u.hostname, e); }
@@ -254,7 +274,7 @@ async function abrir(item) {
     if (jeito === 'cancelado') return false;
     if (jeito !== 'interno') irPara(item.tipo === 'site' ? 'navegador' : 'programa');
   } catch (e) { irPara('launcher'); throw e; }
-  if (noSite && config.mouseJoystick) injetor.ligar(pasta);
+  if (WIN && noSite && config.mouseJoystick) injetor.ligar(pasta);
   return jeito;
 }
 function trazerLauncher() {
@@ -336,7 +356,7 @@ function criarJanela() {
   win = new BrowserWindow({
     ...telaEscolhida().bounds, frame: false, fullscreen: true, show: false, backgroundColor: '#0B1526', title: 'Minha TV Box',
     icon: path.join(__dirname, 'build', 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' }
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' }
   });
   win.removeMenu();
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
@@ -349,7 +369,7 @@ function criarJanela() {
   win.on('focus', () => { noSite = false; if (!comSite()) irPara('launcher'); });
   win.on('closed', () => { win = null; });
 }
-const executavel = () => process.env.TVBOX_EXEC || (WIN ? process.execPath : '/usr/bin/minha-tv-box');
+const executavel = () => (WIN ? process.execPath : '/usr/bin/minha-tv-box');
 
 function iniciarJunto(liga) {
   if (!app.isPackaged) return;
@@ -363,7 +383,7 @@ rota('estado', () => ({
   telas: screen.getAllDisplays().map((d, i) => ({ id: d.id, nome: `${i + 1}: ${d.label || 'Tela'} (${Math.round(d.size.width * d.scaleFactor)}×${Math.round(d.size.height * d.scaleFactor)})` })),
   telaAtual: telaEscolhida().id
 }));
-rota('salvarItens', itens => { config.itens = itens; salvar(); });
+rota('salvarItens', itens => { config.itens = limparItens(itens); salvar(); });
 rota('sugerir', async () => {
   if (config.padroes) return [];
   const novos = [];
@@ -384,11 +404,15 @@ rota('salvarOpcao', (chave, valor) => {
   config[chave] = valor; salvar();
   if (chave === 'tela') { win.setFullScreen(false); win.setBounds(telaEscolhida().bounds); win.setFullScreen(true); }
 });
-rota('iconeItem', async i => i.icone && lerImagem(i.icone) ? lerImagem(i.icone) : i.tipo === 'site' ? iconeSite(i.alvo) : (await iconesDe([i]))[0]);
-rota('abrir', abrir);
+rota('iconeItem', async pedidoItem => {
+  const i = config.itens.find(x => x.uid === pedidoItem?.uid); if (!i) return null;
+  return naPastaDeIcones(i.icone) && lerImagem(i.icone) || (i.tipo === 'site' ? iconeSite(i.alvo) : (await iconesDe([i]))[0]);
+});
+rota('abrir', i => { const item = config.itens.find(x => x.uid === i?.uid); if (!item) throw new Error('Este bloco não existe mais'); return abrir(item); });
 rota('escolherImagem', async () => {
   const r = await dialog.showOpenDialog(win, { title: 'Escolha a imagem do bloco', properties: ['openFile'], filters: [{ name: 'Imagens', extensions: ['png', 'jpg', 'jpeg', 'webp', 'svg'] }] });
   if (r.canceled) return null;
+  if (fs.statSync(r.filePaths[0]).size > 1e7) throw new Error('Imagem grande demais');
   fs.mkdirSync(dirIcones, { recursive: true });
   const dest = path.join(dirIcones, 'img-' + crypto.randomUUID());
   fs.copyFileSync(r.filePaths[0], dest);
@@ -416,7 +440,7 @@ rota('celular', async acao => {
 });
 // Joystick como mouse, só enquanto um site aberto pelo launcher está na frente.
 rota('joystick', async e => {
-  if (!noSite || !config.mouseJoystick || win?.isFocused() || !await injetor.ligar(pasta)) return false;
+  if (!WIN || !noSite || !config.mouseJoystick || win?.isFocused() || !await injetor.ligar(pasta)) return false;
   if (e.x || e.y) injetor.mover(num(e.x, 100), num(e.y, 100));
   if (e.r) injetor.rolar(num(e.r, 480));
   if (e.b !== undefined) injetor.botao('l', e.b);
@@ -435,7 +459,7 @@ rota('esquecerContas', async () => {
 });
 const COPIA = [{ name: 'Configuração do Minha TV Box', extensions: ['json'] }];
 rota('exportar', async destino => {
-  const r = destino && process.env.TVBOX_DATA ? { filePath: destino } : await dialog.showSaveDialog(win, { title: 'Salvar configuração', defaultPath: 'Minha TV Box - configuracao.json', filters: COPIA });
+  const r = destino && process.env.TVBOX_DATA && !app.isPackaged ? { filePath: destino } : await dialog.showSaveDialog(win, { title: 'Salvar configuração', defaultPath: 'Minha TV Box - configuracao.json', filters: COPIA });
   if (r.canceled || !r.filePath) return null;
   const itens = config.itens.map(({ uid, icone, ...i }) => ({ ...i, imagem: icone ? lerImagem(icone) : null }));
   const { modo, wifi, sons, dicas, mouseJoystick, descanso } = config;
@@ -443,12 +467,12 @@ rota('exportar', async destino => {
   return itens.length;
 });
 rota('importar', async origem => {
-  const r = origem && process.env.TVBOX_DATA ? { filePaths: [origem] } : await dialog.showOpenDialog(win, { title: 'Usar uma configuração salva', properties: ['openFile'], filters: COPIA });
+  const r = origem && process.env.TVBOX_DATA && !app.isPackaged ? { filePaths: [origem] } : await dialog.showOpenDialog(win, { title: 'Usar uma configuração salva', properties: ['openFile'], filters: COPIA });
   if (r.canceled || !r.filePaths?.[0]) return null;
   if (fs.statSync(r.filePaths[0]).size > 30e6) throw new Error('Arquivo grande demais');
   const d = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
   if (d?.tipo !== 'minha-tv-box' || !Array.isArray(d.itens)) throw new Error('Este arquivo não é uma configuração do Minha TV Box');
-  const apps = await listarApps(), itens = [], fora = [], navs = ['interno', 'padrao', ...sistema.navegadores().map(n => n.id)];
+  const itens = [], fora = [], navs = ['interno', 'padrao', ...sistema.navegadores().map(n => n.id)];
   for (const i of d.itens.slice(0, 200)) {
     const nome = String(i?.nome || '').slice(0, 40), novo = { uid: crypto.randomUUID(), tipo: i?.tipo, nome, icone: null };
     if (!nome) continue;
@@ -456,13 +480,8 @@ rota('importar', async origem => {
       let u; try { u = new URL(i.alvo); } catch { continue; }
       if (!/^https?:$/.test(u.protocol)) continue;
       Object.assign(novo, { alvo: u.href, navegador: navs.includes(i.navegador) ? i.navegador : 'padrao', cheia: !!i.cheia });
-    } else { // programa: precisa existir neste computador
-      const a = apps.find(x => x.id === i.alvo) || apps.find(x => x.nome.toLowerCase() === nome.toLowerCase());
-      if (a) Object.assign(novo, { tipo: 'app', alvo: a.id });
-      else if (i.tipo === 'arquivo' && typeof i.alvo === 'string' && fs.existsSync(i.alvo)) novo.alvo = i.alvo;
-      else { fora.push(nome); continue; }
-    }
-    const img = /^data:image\/[\w+.-]+;base64,(.+)$/.exec(i.imagem || '');
+    } else { fora.push(nome); continue; } // programas não entram por arquivo: um arquivo falso poderia trazer um programa ruim com nome conhecido
+    const img = /^data:image\/[\w+.-]+;base64,(.+)$/.exec(typeof i.imagem === 'string' && i.imagem.length < 5e6 ? i.imagem : '');
     if (img) { fs.mkdirSync(dirIcones, { recursive: true }); novo.icone = path.join(dirIcones, 'img-' + crypto.randomUUID()); fs.writeFileSync(novo.icone, Buffer.from(img[1], 'base64')); }
     itens.push(novo);
   }
@@ -482,8 +501,26 @@ rota('energia', acao => {
 
 app.on('second-instance', voltarAoLauncher);
 app.on('window-all-closed', () => app.quit());
+// Ao sair, fecha também o navegador aberto pelo launcher, para nada ficar controlável depois.
+let saindo = false;
+app.on('before-quit', e => {
+  if (saindo) return;
+  e.preventDefault(); saindo = true; celular.desligar();
+  if (siteAberto) fecharSite();
+  Promise.race([Promise.all([externo.fechar(), fechandoPerfil]), new Promise(r => setTimeout(r, 5000))]).finally(() => app.quit());
+});
 app.on('will-quit', () => { globalShortcut.unregisterAll(); celular.desligar(); injetor.desligar(); });
+// Aberto como administrador (pelo instalador, por exemplo): reabre como usuário comum, pelo Explorer.
+async function semAdministrador() {
+  if (!WIN || !app.isPackaged || !await sistema.administrador()) return true;
+  const marca = path.join(dados, 'reaberto');
+  try { if (Date.now() - fs.statSync(marca).mtimeMs < 60000) { registrar('administrador', 'não deu para abrir como usuário comum'); return true; } } catch { /* primeira vez */ }
+  fs.writeFileSync(marca, ''); app.releaseSingleInstanceLock();
+  await iniciar(path.join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe'), [process.execPath]);
+  return false;
+}
 app.whenReady().then(async () => {
+  if (!await semAdministrador()) return app.exit();
   carregar(); salvar();
   if (!WIN && process.env.XDG_SESSION_TYPE === 'wayland') atalhoOk = await sistema.atalhoGnome(executavel());
   else atalhoOk = globalShortcut.register('Control+Alt+H', voltarAoLauncher);

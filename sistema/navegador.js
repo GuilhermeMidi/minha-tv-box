@@ -50,6 +50,7 @@ async function tentar({ exe, args, env, url, perfil, fecharPerfil, registrar, ao
       if (!linhas && (Date.now() > limite || (falhou && Date.now() - inicio > 1200))) throw new Error(n.vivo ? 'não respondeu' : await fim);
     }
     if (nav !== n) return false;
+    if (!/^\/devtools\/browser\/[\w-]+$/.test(linhas[1].trim())) throw new Error('endereço inesperado');
     const ws = new WebSocket(`ws://127.0.0.1:${linhas[0]}${linhas[1].trim()}`, { perMessageDeflate: false, maxPayload: 64e6 });
     n.saiu = new Promise(r => ws.once('close', () => r('conexão fechada')));
     await new Promise((ok, erro) => { ws.once('open', ok); ws.once('error', erro); });
@@ -100,7 +101,7 @@ async function tentar({ exe, args, env, url, perfil, fecharPerfil, registrar, ao
     const q = m.params || {}, s = n.paginas.find(x => x.id === m.sessionId);
     if (m.method === 'Target.attachedToTarget') {
       const seguir = () => envia('Runtime.runIfWaitingForDebugger', {}, q.sessionId).catch(() => {});
-      if (q.targetInfo.type === 'page' && !/^(devtools|chrome-extension):/.test(q.targetInfo.url)) return preparar(q.sessionId, q.targetInfo).catch(e => registrar('navegador', e)).then(seguir);
+      if (q.targetInfo.type === 'page' && /^(https?:|about:blank$|$)/.test(q.targetInfo.url)) return preparar(q.sessionId, q.targetInfo).catch(e => registrar('navegador', e)).then(seguir);
       return seguir();
     }
     if (m.method === 'Target.detachedFromTarget') { n.paginas = n.paginas.filter(x => x.id !== q.sessionId); return; }
@@ -117,6 +118,8 @@ async function tentar({ exe, args, env, url, perfil, fecharPerfil, registrar, ao
     for (let i; (i = resto.indexOf(0)) >= 0; resto = resto.subarray(i + 1)) { try { chegou(JSON.parse(resto.toString('utf8', 0, i))); } catch (e) { registrar('navegador', e); } }
   });
   n.saiu.then(motivo => { for (const e of n.espera.values()) e.erro(new Error(motivo)); n.espera.clear(); if (nav === n) nav = null; if (n.pronto && !n.trocando) aoFechar(); });
+  // Sem downloads: quem está com o celular não consegue baixar arquivos para este computador.
+  await envia('Browser.setDownloadBehavior', { behavior: 'deny' }).catch(e => registrar('bloqueio de downloads', e));
   await envia('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
   if (nav !== n) return false;
   n.pronto = true;

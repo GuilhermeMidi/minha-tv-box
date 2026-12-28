@@ -281,6 +281,7 @@ function telaSite(item) {
   const prontos = item ? null : linha('Usar um site pronto', () => painel('Sites prontos', lista(...SITES.map(([n, u, soNavegador]) => linha(n, () => { voltar(); nome.value = n; link.value = u; // filmes protegidos só tocam no navegador
     nav = soNavegador ? Math.min(2, navs.length - 1) : 0; cheia = !!soNavegador; troca(lNav, navs[nav].nome); troca(lModo, modo()); explicar(); salvo.focus(); }, { letra: true })))));
   const salvo = linha(item ? 'Salvar mudanças' : 'Adicionar à tela inicial', salvarSite);
+  lNav.dataset.soaqui = lModo.dataset.soaqui = 1; // pelo celular, o site novo abre sempre dentro do launcher
   painel(item ? 'Editar site' : 'Adicionar site', el('label', { className: 'rotulo' }, 'Nome', nome), el('label', { className: 'rotulo' }, 'Link', link), lista(lNav, lModo, salvo, prontos), ajuda);
 }
 function menuItem(item) {
@@ -358,7 +359,7 @@ function telaOpcoes() {
       avisar(r.fora.length ? `Configuração aplicada. Não estão instalados aqui: ${r.fora.join(', ')}.` : 'Configuração aplicada.');
     } catch (e) { avisar(/não é uma configuração/.test(e.message) ? e.message + '.' : 'Não consegui ler esse arquivo.'); }
   });
-  painel('Opções', lista(lModo, lReabrir, lWifi, liga('Sons de navegação', 'sons'), liga('Abrir junto com o computador', 'iniciarComSistema'), lDicas, liga('Joystick vira mouse nos sites', 'mouseJoystick'), liga('Celular pode adicionar sites', 'celularAdiciona'), liga('Descanso de tela depois de 10 minutos', 'descanso'), tela, lContas, lCopiar, lUsar),
+  painel('Opções', lista(lModo, lReabrir, lWifi, liga('Sons de navegação', 'sons'), liga('Abrir junto com o computador', 'iniciarComSistema'), lDicas, estado.windows ? liga('Joystick vira mouse nos sites', 'mouseJoystick') : null, liga('Celular pode adicionar sites', 'celularAdiciona'), liga('Descanso de tela depois de 10 minutos', 'descanso'), tela, lContas, lCopiar, lUsar),
     estado.atalhoOk ? null : el('p', { textContent: 'O atalho Ctrl + Alt + H não pôde ser ligado neste computador. Volte para cá pelo celular, pelo joystick ou abrindo o launcher de novo.' }));
 }
 
@@ -550,6 +551,7 @@ tv.aoComando(c => {
     const seta = { cima: 'ArrowUp', baixo: 'ArrowDown', esquerda: 'ArrowLeft', direita: 'ArrowRight' }[c];
     if (seta) return andar(seta);
     if (c === 'voltar') return voltar();
+    if (c === 'ok' && a.dataset.soaqui) return avisar('O navegador do site só pode ser trocado no computador.');
     if (c === 'ok') return a.matches('input') ? andar('ArrowDown') : a.click();
     return;
   }

@@ -42,16 +42,25 @@ Os instaladores não ficam no repositório, porque o do Windows passa do limite 
 - `main.js`, `preload.js`: processo principal
 - `src`: telas do launcher; `src/celular`: página do controle
 - `sistema`: o que muda entre Windows e Linux, controle pelo celular e mouse virtual
-- `ps`, `linux`: scripts de cada sistema
+- `ps`: scripts do Windows
 - `build`: ícones e instaladores
 
 ## Segurança
 
-O celular só manda setas, OK, voltar, texto, play e volume. Setas e texto só chegam à tela do launcher e aos sites abertos dentro dele; não há mouse nem digitação no resto do computador. Quem lê o QR Code tem esse mesmo controle, incluindo abrir os programas que já estão na tela inicial (adicionar, editar, opções e sair só funcionam no computador) e usar contas que estiverem abertas nesses sites.
+- **Celular**: só controla a tela do launcher e os sites abertos por ele. Do resto do computador, alcança apenas volume e play/pausa. Não há mouse nem digitação fora do launcher.
+- **Criptografia**: tudo entre o celular e o computador vai criptografado com a chave do QR Code, que nunca passa pela rede. Mensagens gravadas não podem ser repetidas. No modo Simples, o código muda a cada abertura.
+- **Rede**: o launcher só responde a aparelhos da mesma rede, à própria página de controle e a um número limitado de conexões e comandos.
+- **Sites**: rodam isolados, sem câmera, microfone, localização, notificações nem downloads quando abertos dentro do launcher; no navegador controlado, downloads também são bloqueados. Um site não consegue pedir nada ao launcher.
+- **Programas**: não há como adicionar programas pelo launcher, pelo celular ou por um arquivo de configuração.
+- **Windows**: o instalador pede permissão uma vez para criar uma regra de firewall: só este programa, portas TCP 8770 a 8775, só em rede privada e só para aparelhos da mesma rede. O launcher se recusa a rodar como administrador quando o Windows permite reabrir como usuário comum.
+- **Contas**: em Opções, "Sair das contas dos sites" apaga os logins. O desinstalador do Windows pergunta se deve apagar tudo.
 
-Tudo que o celular envia, inclusive texto e senhas, vai criptografado (XSalsa20-Poly1305) com a chave do QR Code, que não passa pela rede. A página do controle em si é aberta por HTTP, então alguém capaz de interceptar e alterar a rede ainda poderia trocá-la: use só em rede de confiança. No modo Simples, o código muda a cada abertura.
+### Limites conhecidos
 
-No Windows, o instalador pede permissão uma vez para criar uma regra de firewall: só este programa, portas TCP 8770 a 8775, só em rede privada e só para aparelhos da mesma rede. Regras anteriores deste mesmo programa são trocadas por ela. A desinstalação remove a regra. Sem a permissão, o launcher funciona, mas o celular não conecta.
+- Quem tem o QR Code usa os sites com as contas que estiverem conectadas neles. Em computadores de outras pessoas, não deixe contas pessoais conectadas.
+- A página do controle abre por http, porque a rede de casa não tem certificado. Alguém já dentro do seu Wi-Fi, com ferramentas de ataque, poderia trocar essa página no momento em que o celular a abre. Use uma rede sua, com senha, e não use em Wi-Fi público.
+- Quando o navegador não aceita o canal interno (caso do Edge em alguns computadores), o controle usa uma porta que só o próprio computador enxerga. Outro programa rodando no mesmo computador poderia usá-la enquanto o site está aberto.
+- Os instaladores não têm assinatura digital, por isso o Windows pode mostrar um aviso ou bloquear.
 
 ## Recursos
 
@@ -65,4 +74,4 @@ No Windows, o instalador pede permissão uma vez para criar uma regra de firewal
 
 ## Situação
 
-Versão 2.6.1. Testada em Ubuntu 24.04 com páginas que imitam os sites; os botões de Globoplay e Spotify foram conferidos nas páginas reais, sem conta. O instalador do Windows, os players com conta e o joystick ainda precisam de teste em um computador real.
+Versão 2.7. Testada em Ubuntu 24.04 com páginas que imitam os sites; os botões de Globoplay e Spotify foram conferidos nas páginas reais, sem conta. O instalador do Windows, os players com conta e o joystick ainda precisam de teste em um computador real.

@@ -58,29 +58,9 @@ function acharIcone(nome) {
 
 function limpo() { const e = { ...process.env }; delete e.CHROME_DESKTOP; delete e.ELECTRON_RUN_AS_NODE; return e; }
 const noPath = n => (process.env.PATH || '/usr/bin').split(':').concat('/snap/bin').map(d => path.join(d, n)).find(p => { try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; } });
-const gio = arq => new Promise((ok, erro) => execFile('gio', ['launch', arq], { env: limpo() }, (e, _s, err) => e ? erro(new Error(err || e.message)) : ok()));
+const gio = arq => new Promise((ok, erro) => execFile('/usr/bin/gio', ['launch', arq], { env: limpo() }, (e, _s, err) => e ? erro(new Error(err || e.message)) : ok()));
 
 module.exports = ({ dados, iniciar }) => ({
-  async listarApps() {
-    indice = null;
-    const achados = new Map(), area = (process.env.XDG_CURRENT_DESKTOP || '').split(':');
-    for (const b of DADOS_XDG) {
-      const raiz = path.join(b, 'applications');
-      let arqs; try { arqs = fs.readdirSync(raiz, { recursive: true }); } catch { continue; }
-      for (const f of arqs) {
-        const id = f.replaceAll('/', '-');
-        if (!f.endsWith('.desktop') || achados.has(id)) continue;
-        try {
-          const d = lerDesktop(path.join(raiz, f));
-          const some = d.Type !== 'Application' || d.NoDisplay === 'true' || d.Hidden === 'true' || !d.Exec || f.startsWith('minha-tv-box')
-            || (d.OnlyShowIn && !d.OnlyShowIn.split(';').some(x => area.includes(x)))
-            || (d.NotShowIn && d.NotShowIn.split(';').some(x => x && area.includes(x)));
-          achados.set(id, some ? null : { nome: d['Name[pt_BR]'] || d['Name[pt]'] || d.Name, id: path.join(raiz, f) });
-        } catch { /* atalho ilegível */ }
-      }
-    }
-    return [...achados.values()].filter(a => a?.nome);
-  },
   async extrairIcones(lista) {
     for (const { item, arquivo } of lista) {
       try {
@@ -117,7 +97,7 @@ module.exports = ({ dados, iniciar }) => ({
   },
   ambiente: limpo,
   fechar: pid => { try { process.kill(-pid, 'SIGTERM'); } catch { /* já fechou */ } },
-  desligar: () => spawn('systemctl', ['poweroff']),
+  desligar: () => spawn('/usr/bin/systemctl', ['poweroff']),
   iniciarJunto(ligado, exe) {
     const arq = path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, '.config'), 'autostart', 'minha-tv-box.desktop');
     if (!ligado) return fs.rmSync(arq, { force: true });
@@ -128,7 +108,7 @@ module.exports = ({ dados, iniciar }) => ({
   atalhoGnome(exe) {
     const base = 'org.gnome.settings-daemon.plugins.media-keys';
     const cam = '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/minha-tv-box/';
-    const gs = (...a) => new Promise((ok, erro) => execFile('gsettings', a, (e, s) => e ? erro(e) : ok(s.trim())));
+    const gs = (...a) => new Promise((ok, erro) => execFile('/usr/bin/gsettings', a, (e, s) => e ? erro(e) : ok(s.trim())));
     return (async () => {
       const atual = await gs('get', base, 'custom-keybindings');
       if (!atual.includes(cam)) {

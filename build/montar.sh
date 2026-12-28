@@ -9,7 +9,7 @@ npx electron-builder --linux dir --x64 -c.electronDist=node_modules/electron/dis
 rm -f $D/*-unpacked/resources/default_app.asar
 makensis -V2 build/instalador.nsi
 R=$D/deb
-mkdir -p $R/DEBIAN $R/opt $R/usr/bin $R/usr/share/applications $R/usr/lib/udev/rules.d $R/usr/lib/modules-load.d
+mkdir -p $R/DEBIAN $R/opt $R/usr/bin $R/usr/share/applications
 cp -r $D/linux-unpacked $R/opt/minha-tv-box
 chmod 4755 $R/opt/minha-tv-box/chrome-sandbox
 for t in 64 128 256 512; do
@@ -29,16 +29,14 @@ Icon=minha-tv-box
 Categories=AudioVideo;
 StartupWMClass=minha-tv-box
 F
-# Deixa quem está usando o computador criar um mouse/teclado virtual (é o que o celular usa).
-echo 'KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"' > $R/usr/lib/udev/rules.d/60-minha-tv-box.rules
-echo uinput > $R/usr/lib/modules-load.d/minha-tv-box.conf
 cat > $R/DEBIAN/control <<F
 Package: minha-tv-box
 Version: $V
 Architecture: amd64
 Maintainer: Guilherme
 Installed-Size: $(du -sk $R/opt | cut -f1)
-Depends: python3, libglib2.0-bin, xdg-utils, libgtk-3-0 | libgtk-3-0t64, libnss3, libnotify4, libxss1, libxtst6, libatspi2.0-0 | libatspi2.0-0t64, libsecret-1-0, libgbm1, libasound2 | libasound2t64
+Depends: libglib2.0-bin, xdg-utils, libgtk-3-0 | libgtk-3-0t64, libnss3, libnotify4, libxss1, libxtst6, libatspi2.0-0 | libatspi2.0-0t64, libsecret-1-0, libgbm1, libasound2 | libasound2t64
+Recommends: pulseaudio-utils | wireplumber
 Section: video
 Priority: optional
 Description: Launcher no estilo TV Box
@@ -47,7 +45,7 @@ F
 cat > $R/DEBIAN/postinst <<'F'
 #!/bin/sh
 set -e
-modprobe uinput 2>/dev/null || true
+# Versões antigas criavam um teclado virtual; esta não usa mais, então devolve a permissão padrão.
 udevadm control --reload-rules 2>/dev/null || true
 udevadm trigger --name-match=uinput 2>/dev/null || udevadm trigger --subsystem-match=misc 2>/dev/null || true
 update-desktop-database -q 2>/dev/null || true

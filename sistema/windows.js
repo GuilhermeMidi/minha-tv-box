@@ -14,14 +14,12 @@ function powershell(script, args) {
   });
 }
 
+// Sempre o caminho completo: só o nome deixaria um arquivo falso na pasta ser aberto no lugar do programa do Windows.
+const sys = n => path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', n);
+
 module.exports = ({ pasta, dados, iniciar }) => {
   const alvoShell = i => i.tipo === 'app' ? 'shell:AppsFolder\\' + i.alvo : i.alvo;
   return {
-    async listarApps() {
-      const saida = path.join(dados, 'apps.json');
-      await powershell(path.join(pasta, 'ps', 'apps.ps1'), ['-Saida', saida]);
-      return JSON.parse(fs.readFileSync(saida, 'utf8')).filter(a => a.nome && a.id && !/^https?:/i.test(a.id));
-    },
     // Extrai os ícones para os arquivos indicados: [{ item, arquivo }]
     async extrairIcones(lista) {
       const ent = path.join(dados, `icones-${process.hrtime.bigint()}.json`);
@@ -30,7 +28,7 @@ module.exports = ({ pasta, dados, iniciar }) => {
       finally { fs.rmSync(ent, { force: true }); }
     },
     async abrirApp(item) {
-      if (item.tipo === 'app') return iniciar(path.join(process.env.SystemRoot, 'explorer.exe'), [alvoShell(item)]);
+      if (item.tipo === 'app') return iniciar(path.join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe'), [alvoShell(item)]);
       if (!fs.existsSync(item.alvo)) throw new Error('O arquivo não existe mais');
       const e = await shell.openPath(item.alvo);
       if (e) throw new Error(e);
@@ -63,7 +61,9 @@ module.exports = ({ pasta, dados, iniciar }) => {
       execFile(exe, ['-NoProfile', '-NonInteractive', '-Command', achar + "; $l = @(A); if ($l.Count) { foreach ($p in $l) { $x = Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue; if ($x -and $x.MainWindowHandle -ne 0) { [void]$x.CloseMainWindow() } }; Start-Sleep -Milliseconds 1200; A | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }"],
         { windowsHide: true, timeout: 15000, env: { ...process.env, TVBOX_PERFIL: perfil } }, () => ok());
     }),
-    fechar: pid => spawn('taskkill', ['/PID', String(pid)], { windowsHide: true }).on('error', () => {}),
-    desligar: () => spawn('shutdown', ['/s', '/t', '0'], { windowsHide: true })
+    // Rodando como administrador? O launcher nunca deve ficar assim, porque recebe comandos do celular e abre sites.
+    administrador: () => new Promise(ok => execFile(sys('whoami.exe'), ['/groups'], { windowsHide: true, timeout: 5000 }, (e, t) => ok(!e && /S-1-16-(12288|16384)/.test(t)))),
+    fechar: pid => spawn(sys('taskkill.exe'), ['/PID', String(pid)], { windowsHide: true }).on('error', () => {}),
+    desligar: () => spawn(sys('shutdown.exe'), ['/s', '/t', '0'], { windowsHide: true })
   };
 };

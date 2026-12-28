@@ -1,6 +1,6 @@
 {
   "name": "minha-tv-box",
-  "version": "2.6.1",
+  "version": "2.7.0",
   "description": "Launcher no estilo TV Box",
   "main": "main.js",
   "scripts": {
@@ -35,10 +35,6 @@
       {
         "from": "ps",
         "to": "ps"
-      },
-      {
-        "from": "linux/injetor.py",
-        "to": "linux/injetor.py"
       }
     ],
     "win": {
@@ -50,6 +46,13 @@
       "target": "dir",
       "executableName": "minha-tv-box",
       "category": "AudioVideo"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true
     }
   },
   "dependencies": {

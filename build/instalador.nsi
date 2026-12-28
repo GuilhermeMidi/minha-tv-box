@@ -71,7 +71,7 @@ Function SairModo
 FunctionEnd
 
 Section
-  nsExec::Exec 'taskkill /IM "${NOME}.exe" /F'
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /IM "${NOME}.exe" /F'
   Sleep 800
   RMDir /r "$LOCALAPPDATA\Programs\${NOME}\resources"
   SetOutPath "$INSTDIR"
@@ -80,21 +80,23 @@ Section
   FileWrite $0 $Modo
   FileClose $0
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
+  SetOutPath "$SYSDIR"
   ; Permite o controle pelo celular: só este programa, só estas portas, só em rede privada e só para aparelhos da mesma rede.
   ; Antes apaga as regras antigas deste mesmo programa, porque um bloqueio salvo venceria a permissão.
   DetailPrint "Pedindo permissão para o controle pelo celular..."
-  ExecShellWait "runas" "$SYSDIR\cmd.exe" '/s /c "netsh advfirewall firewall delete rule name=all program="$INSTDIR\${NOME}.exe" & netsh advfirewall firewall add rule name="${REGRA}" dir=in action=allow program="$INSTDIR\${NOME}.exe" protocol=TCP localport=8770-8775 remoteip=localsubnet profile=private"' SW_HIDE
+  ExecShellWait "runas" "$SYSDIR\cmd.exe" '/s /c ""$SYSDIR\netsh.exe" advfirewall firewall delete rule name=all program="$INSTDIR\${NOME}.exe" & "$SYSDIR\netsh.exe" advfirewall firewall add rule name="${REGRA}" dir=in action=allow program="$INSTDIR\${NOME}.exe" protocol=TCP localport=8770-8775 remoteip=localsubnet profile=private"' SW_HIDE
+  SetOutPath "$INSTDIR"
   CreateShortCut "$DESKTOP\${NOME}.lnk" "$INSTDIR\${NOME}.exe"
   CreateShortCut "$SMPROGRAMS\${NOME}.lnk" "$INSTDIR\${NOME}.exe"
   WriteRegStr HKCU "${INICIO}" "MinhaTVBox" '"$INSTDIR\${NOME}.exe" --inicio'
   WriteRegStr HKCU "${CHAVE}" DisplayName "${NOME}"
-  WriteRegStr HKCU "${CHAVE}" DisplayVersion "2.6.1"
+  WriteRegStr HKCU "${CHAVE}" DisplayVersion "2.7.0"
   WriteRegStr HKCU "${CHAVE}" DisplayIcon "$INSTDIR\${NOME}.exe"
   WriteRegStr HKCU "${CHAVE}" UninstallString '"$INSTDIR\Desinstalar.exe"'
 SectionEnd
 
 Section Uninstall
-  nsExec::Exec 'taskkill /IM "${NOME}.exe" /F'
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /IM "${NOME}.exe" /F'
   Sleep 800
   Delete "$DESKTOP\${NOME}.lnk"
   Delete "$SMPROGRAMS\${NOME}.lnk"
@@ -104,4 +106,7 @@ Section Uninstall
   ; Caminho fixo: nunca apaga outra pasta.
   SetOutPath "$TEMP"
   RMDir /r "$LOCALAPPDATA\Programs\${NOME}"
+  MessageBox MB_YESNO|MB_ICONQUESTION "Apagar também as contas conectadas nos sites e as configurações do launcher?" /SD IDNO IDNO fim
+  RMDir /r "$APPDATA\${NOME}"
+  fim:
 SectionEnd

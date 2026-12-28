@@ -12,10 +12,11 @@ exports.abrir = (url, { limites, icone, aoFechar, aoFocar, aoDigitar, aoSenha, a
   const s = session.fromPartition('persist:sites');
   s.setPermissionRequestHandler((_w, p, ok) => ok(p === 'fullscreen'));
   s.setPermissionCheckHandler((_w, p) => p === 'fullscreen');
+  s.setDevicePermissionHandler(() => false);
   if (!s.semDownload) { s.semDownload = true; s.on('will-download', e => e.preventDefault()); }
   const j = jan = new BrowserWindow({
     ...limites, frame: false, fullscreen: true, backgroundColor: '#0B1526', icon: icone,
-    webPreferences: { session: s, preload: path.join(__dirname, '..', 'src', 'site', 'navegar.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, autoplayPolicy: 'no-user-gesture-required' }
+    webPreferences: { session: s, preload: path.join(__dirname, '..', 'src', 'site', 'navegar.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, safeDialogs: true, autoplayPolicy: 'no-user-gesture-required' }
   });
   j.removeMenu();
   const c = j.webContents;

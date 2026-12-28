@@ -48,9 +48,6 @@ public static class Injetor {
         } else if (p[0] == "k") {
           ushort vk = ushort.Parse(p[1]);
           Tecla(vk, 0, Estendida(vk) | (p[2] == "1" ? 0u : 2u));
-        } else if (p[0] == "u") {
-          ushort c = ushort.Parse(p[1]);
-          Tecla(0, c, 4); Tecla(0, c, 6);
         }
       } catch (Exception) { }
     }
