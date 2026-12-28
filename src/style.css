@@ -115,3 +115,7 @@ h2 { font-size: 1.35rem; font-weight: 600; padding: 0 var(--lado); flex-shrink: 
 #escolha .f.foco { background: var(--foco); }
 #escolha strong { font: 500 2.2rem Unbounded, sans-serif; } #escolha .f span { font-size: 1.4rem; line-height: 1.5; }
 #escolha p { font-size: 1.3rem; color: var(--suave); }
+/* Com mais de 6 blocos, 4 por linha, para caber tudo sem rolar. */
+#grade:has(> :nth-child(7)) { grid-template-columns: repeat(4, 1fr); gap: 2rem 1.5rem; }
+#grade:has(> :nth-child(7)) .bloco span { font-size: 1.5rem; } #grade:has(> :nth-child(7)) .capa img { width: 5rem; height: 5rem; }
+#grade:has(> :nth-child(7)) .capa.cheia img { width: 100%; height: 100%; }

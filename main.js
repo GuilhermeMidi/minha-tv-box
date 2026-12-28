@@ -21,13 +21,24 @@ const arqConfig = path.join(dados, 'config.json');
 const dirIcones = path.join(dados, 'icones');
 const sistema = require(WIN ? './sistema/windows' : './sistema/linux')({ pasta, dados, iniciar });
 
-let win, config, cacheApps = null, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', senhaNoSite = false, shortsNoSite = false, modoAtual = null, atalhoOk = false, ultimoCelular = 0;
+let win, config, cacheApps = null, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', senhaNoSite = false, shortsNoSite = false, videoNoSite = {}, modoAtual = null, atalhoOk = false, ultimoCelular = 0;
 
 const PADRAO = {
-  versao: 4, sons: true, iniciarComSistema: true, modo: null, wifi: '', tela: null, dicas: 'auto', mouseJoystick: true,
-  celular: false, chave: '', sugeridos: false,
-  itens: [{ uid: 'youtube', tipo: 'site', nome: 'YouTube', alvo: 'https://www.youtube.com/', navegador: 'interno', cheia: false }]
+  versao: 5, sons: true, iniciarComSistema: true, modo: null, wifi: '', tela: null, dicas: 'auto', mouseJoystick: true,
+  celular: false, chave: '', padroes: 0,
+itens: []
 };
+// O que já vem na tela inicial, nesta ordem. Com o programa oficial instalado, usa ele; senão, o site.
+// Globoplay, HBO Max, Netflix e Prime usam vídeo protegido, que só toca em um navegador completo.
+const PADROES = [
+  { nome: 'Globo ao vivo', alvo: 'https://globoplay.globo.com/tv-globo/ao-vivo/6120663/', navegador: 'padrao', cheia: true },
+  { nome: 'Spotify', programa: /^spotify$/i, alvo: 'https://open.spotify.com/', navegador: 'padrao', cheia: true },
+  { nome: 'YouTube', alvo: 'https://www.youtube.com/', navegador: 'interno', cheia: false },
+  { nome: 'HBO Max', programa: /^(hbo )?max$/i, alvo: 'https://www.hbomax.com/', navegador: 'padrao', cheia: true },
+  { nome: 'Netflix', programa: /^netflix$/i, alvo: 'https://www.netflix.com/', navegador: 'padrao', cheia: true },
+  { nome: 'Prime Video', programa: /^(amazon )?prime video( for windows| para windows)?$/i, alvo: 'https://www.primevideo.com/', navegador: 'padrao', cheia: true },
+  { nome: 'SBT', alvo: 'https://www.youtube.com/@sbt/live', navegador: 'interno', cheia: false }
+];
 const MODOS = ['padrao', 'simples'];
 function registrar(onde, e) {
   const arq = path.join(dados, 'registro.txt');
@@ -44,12 +55,12 @@ function carregar() {
   if (lido.versao === 1) {
     config.iniciarComSistema = !!lido.iniciarComWindows; delete config.iniciarComWindows; delete config.primeiraVez;
     config.itens.forEach(i => { if (i.tipo === 'site') { i.navegador ||= 'padrao'; i.cheia ??= false; } });
-    config.sugeridos = false;
   }
   if (lido.versao && lido.versao < 3) config.iniciarComSistema = true;
   // O YouTube passa a abrir dentro do launcher, onde o celular consegue controlar.
   if (lido.versao && lido.versao < 4) for (const i of config.itens) if (i.tipo === 'site' && i.navegador === 'padrao' && !i.cheia && /^https:\/\/(www\.)?youtube\.com\//.test(i.alvo)) i.navegador = 'interno';
-  config.versao = 4;
+  delete config.sugeridos;
+  config.versao = 5;
   // O instalador do Windows grava aqui o modo escolhido; vale uma vez por instalação.
   const escolha = path.join(path.dirname(process.execPath), 'modo.txt');
   if (WIN && fs.existsSync(escolha)) {
@@ -101,10 +112,17 @@ async function iconesDe(itens) {
 }
 // Pega o maior ícone que o próprio site oferece; se não achar, usa o serviço de ícones do Google.
 async function iconeSite(url) {
-  const u = new URL(url), arq = nomeIcone('site:' + u.hostname);
+  const u = new URL(url), canal = /(^|\.)youtube\.com$/.test(u.hostname) && /^\/(@[^/]+|(?:channel|c|user)\/[^/]+)/.exec(u.pathname)?.[0];
+  const arq = nomeIcone('site:' + u.hostname + (canal || ''));
   if (fs.existsSync(arq)) return lerImagem(arq);
   const pegar = (x, ms = 7000) => net.fetch(x, { signal: AbortSignal.timeout(ms) });
   const candidatos = [];
+  if (canal) { // canal do YouTube: usa a foto do canal, não o logo do YouTube
+    try {
+      const html = await (await pegar(u.origin + canal)).text(), foto = /<meta property="og:image" content="(https:[^"]+)"/.exec(html)?.[1];
+      if (foto) candidatos.push({ url: foto.replaceAll('&amp;', '&'), t: 900 });
+    } catch (e) { registrar('foto do canal', e); }
+  } else
   try {
     const r = await pegar(u.origin), html = (await r.text()).slice(0, 400000);
     for (const [tag] of html.matchAll(/<link\b[^>]*>/gi)) {
@@ -141,10 +159,10 @@ async function abrirSite(item) {
   const url = new URL(item.alvo);
   if (!/^https?:$/.test(url.protocol)) throw new Error('Endereço inválido');
   if (item.navegador === 'interno') {
-    senhaNoSite = shortsNoSite = false;
+    senhaNoSite = shortsNoSite = false; videoNoSite = {};
     site.abrir(url.href, {
       limites: telaEscolhida().bounds, icone: path.join(__dirname, 'build', 'icon.png'), aoFocar: () => { if (site.aberto()) irPara('site'); },
-      aoFechar: () => { if (win && !site.aberto()) { irPara('launcher'); win.show(); win.focus(); } }, aoShorts: v => { shortsNoSite = v; celular.avisar({ shorts: v }); }, aoSenha: v => { senhaNoSite = v; celular.avisar({ senha: v }); }, aoDigitar: () => celular.avisar({ digitar: true })
+      aoFechar: () => { if (win && !site.aberto()) { irPara('launcher'); win.show(); win.focus(); } }, aoVideo: v => { videoNoSite = v; celular.avisar(v); }, aoShorts: v => { shortsNoSite = v; celular.avisar({ shorts: v }); }, aoSenha: v => { senhaNoSite = v; celular.avisar({ senha: v }); }, aoDigitar: () => celular.avisar({ digitar: true })
     });
     irPara('site');
     return;
@@ -158,7 +176,7 @@ async function abrirSite(item) {
       const args = n.id === 'firefox' ? ['--new-instance', '--profile', n.perfil, '--kiosk', url.href]
         : [`--app=${url.href}`, '--start-fullscreen', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${n.perfil}`];
       const p = siteAberto = await iniciar(n.exe, args, env);
-      p.once('exit', () => { if (siteAberto === p) siteAberto = null; });
+      p.once('exit', () => { if (siteAberto !== p) return; siteAberto = null; if (lugar === 'navegador') { irPara('launcher'); win?.focus(); } });
       noSite = true;
       return;
     }
@@ -172,7 +190,7 @@ async function abrir(item) {
   try {
     if (item.tipo === 'site') await abrirSite(item);
     else { noSite = false; await sistema.abrirApp(item); }
-    if (item.navegador !== 'interno') irPara('programa');
+    if (item.navegador !== 'interno') irPara(item.tipo === 'site' ? 'navegador' : 'programa');
   } catch (e) { irPara('launcher'); throw e; }
   if (noSite && config.mouseJoystick) injetor.ligar(pasta);
 }
@@ -195,7 +213,7 @@ function voltarAoLauncher() {
 /* ---------- Controle pelo celular ---------- */
 const num = (v, max) => Math.max(-max, Math.min(max, Math.round(Number(v) || 0)));
 const LAUNCHER = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar']; // editar, adicionar, opções e sair: só no computador
-const SITE = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'play', 'telacheia', 'proximo', 'anterior'];
+const SITE = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'play', 'telacheia', 'proximo', 'anterior', 'curtir', 'comentarios', 'pular', 'avancar10', 'voltar10'];
 const SISTEMA = ['volmais', 'volmenos', 'mudo']; // únicas teclas que o celular manda para fora do launcher
 const navegar = c => win?.webContents.send('comando', c);
 // Por segurança, o celular só mexe na tela do launcher e nos sites abertos dentro dele.
@@ -212,13 +230,15 @@ async function receber(m) {
   if (lugar === 'site' && SITE.includes(m.k)) return site.comando(m.k);
   if (lugar === 'site' && m.k === 'apagar') return site.apagar();
   if (lugar === 'launcher' && LAUNCHER.includes(m.k)) return navegar(m.k);
+  // Com um programa aberto (Spotify, por exemplo), as setas trazem a tela inicial de volta. O programa continua aberto.
+  if (lugar === 'programa' && LAUNCHER.includes(m.k)) { voltarAoLauncher(); return navegar(['ok', 'voltar'].includes(m.k) ? 'celular' : m.k); }
   // Play fora dos sites é a tecla de mídia do sistema: só vale depois de abrir um programa por aqui (o Spotify, por exemplo).
-  if ((SISTEMA.includes(m.k) || (m.k === 'play' && lugar === 'programa')) && await injetor.ligar(pasta)) injetor.tecla(m.k);
+  if ((SISTEMA.includes(m.k) || (m.k === 'play' && (lugar === 'programa' || lugar === 'navegador'))) && await injetor.ligar(pasta)) injetor.tecla(m.k);
 }
-// Onde a pessoa está: 'launcher', 'site' (dentro do launcher) ou 'programa' (outro app aberto por aqui).
+// Onde a pessoa está: 'launcher', 'site' (dentro do launcher), 'navegador' (site em outro navegador) ou 'programa'.
 // Não depende de qual janela está na frente, para o controle continuar valendo se outra janela roubar o foco.
 const irPara = l => { lugar = l; contarLugar(); };
-const contarLugar = () => celular.avisar({ lugar, senha: lugar === 'site' && senhaNoSite, shorts: lugar === 'site' && shortsNoSite, simples: modoAtual === 'simples' });
+const contarLugar = () => celular.avisar({ lugar, senha: lugar === 'site' && senhaNoSite, shorts: lugar === 'site' && shortsNoSite, video: lugar === 'site' && !!videoNoSite.video, pular: lugar === 'site' && !!videoNoSite.pular, simples: modoAtual === 'simples' });
 async function ligarCelular() {
   await celular.ligar({ raiz: path.join(__dirname, 'src'), segredo: config.chave, receber,
     mudou: () => { win?.webContents.send('celulares', celular.conectados()); contarLugar(); } });
@@ -263,15 +283,19 @@ rota('estado', () => ({
 }));
 rota('salvarItens', itens => { config.itens = itens; salvar(); });
 rota('sugerir', async () => {
-  if (config.sugeridos) return [];
-  const apps = await listarApps(), achados = [];
-  for (const re of [/^spotify$/i, /^discord$/i, /^steam( \(runtime\))?$/i]) {
-    const a = apps.find(x => re.test(x.nome.trim()));
-    if (a && !config.itens.some(i => i.alvo === a.id || re.test(i.nome))) achados.push(a);
+  if (config.padroes) return [];
+  const apps = await listarApps().catch(e => { registrar('padroes', e); return []; }), novos = [];
+  const casa = u => { try { const x = new URL(u); return x.hostname.replace(/^www\./, '') + (x.hostname.endsWith('youtube.com') ? x.pathname : ''); } catch { return u; } };
+  for (const p of PADROES) {
+    if (config.itens.some(i => i.nome.toLowerCase() === p.nome.toLowerCase() || (p.alvo && i.tipo === 'site' && casa(i.alvo) === casa(p.alvo)))) continue;
+    const a = p.programa && apps.find(x => p.programa.test(x.nome.trim()) && !config.itens.some(i => i.alvo === x.id));
+    novos.push({ uid: crypto.randomUUID(), nome: p.nome, icone: null, ...(a ? { tipo: 'app', alvo: a.id } : { tipo: 'site', alvo: p.alvo, navegador: p.navegador, cheia: p.cheia }) });
   }
-  config.sugeridos = true; salvar();
-  return achados;
+  config.padroes = 1; salvar();
+  return novos;
 });
+// O mouse passou pelo launcher: ele está à vista, então o controle volta a valer aqui.
+rota('aqui', () => { if (lugar !== 'launcher' && !site.aberto()) irPara('launcher'); });
 rota('salvarOpcao', (chave, valor) => {
   if (!['sons', 'iniciarComSistema', 'tela', 'dicas', 'mouseJoystick', 'modo', 'wifi'].includes(chave)) throw new Error('Opção desconhecida');
   if (chave === 'modo' && !MODOS.includes(valor)) throw new Error('Modo desconhecido');

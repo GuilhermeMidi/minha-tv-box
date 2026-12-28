@@ -114,7 +114,7 @@ function desenhar(focar) {
   $('#grade').replaceChildren();
   if (simples()) {
     for (const t of Object.values(trilhos)) t.replaceChildren();
-    $('#grade').replaceChildren(...(config.itens.length ? ['app', 'site'].flatMap(g => config.itens.filter(i => grupo(i) === g).map(novoBloco)) : [el('p', { textContent: 'Ainda não há nada aqui. Aperte F2 no teclado para adicionar programas e sites.' })]));
+    $('#grade').replaceChildren(...(config.itens.length ? config.itens.map(novoBloco) : [el('p', { textContent: config.padroes ? 'Ainda não há nada aqui. Aperte F2 no teclado para adicionar programas e sites.' : 'Preparando os programas…' })]));
     config.itens.forEach(i => buscarIcone(i));
     if (focar !== false) { const b = blocoDe(focar || ultimoUid) || inicio.querySelector('.bloco'); b?.focus({ preventScroll: true }); if (b) revelar(b); }
     return;
@@ -496,7 +496,7 @@ let mexeu = 0;
 addEventListener('mousemove', async e => {
   if (Math.abs(e.movementX) + Math.abs(e.movementY) < 3) return;
   const agora = Date.now();
-  if (agora - mexeu > 400) { mexeu = agora; if (!await chamar('usandoCelular').catch(() => false)) usar('mouse'); else usar('celular'); }
+  if (agora - mexeu > 400) { mexeu = agora; if (!await chamar('usandoCelular').catch(() => false)) usar('mouse'); else usar('celular'); chamar('aqui').catch(() => {}); }
   const b = e.target.closest?.('.bloco');
   if (b && b !== document.activeElement && !movendo && !pilha.length) b.focus({ preventScroll: true });
 });
@@ -575,9 +575,7 @@ setInterval(lerControles, 16);
   usar('teclado'); desenhar(); dicas();
   if (estado.modo === 'simples') { atualizarQr(); setInterval(atualizarQr, 4000); }
   const novos = await chamar('sugerir').catch(() => []);
-  if (novos.length) {
-    config.itens.push(...novos.map(a => ({ uid: crypto.randomUUID(), tipo: 'app', nome: a.nome, alvo: a.id, icone: null })));
-    await gravar();
-    if (!pilha.length && !movendo) { ultimoUid = config.itens.find(i => i.tipo === 'app').uid; desenhar(); }
-  }
+  config.padroes = 1;
+  if (novos.length) { config.itens.push(...novos); await gravar(); }
+  if (!pilha.length && !movendo) { if (novos.length && config.itens.length === novos.length) ultimoUid = config.itens[0].uid; desenhar(); }
 })();

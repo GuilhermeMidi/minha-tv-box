@@ -39,3 +39,6 @@ button:disabled { opacity: .35; }
 #voz i { flex-shrink: 0; width: 54px; height: 54px; border-radius: 50%; background: #2F6BD8; color: #fff; display: grid; place-items: center; animation: pulsa 1s infinite alternate ease-in-out; }
 @keyframes pulsa { to { transform: scale(1.14); } }
 @media (prefers-reduced-motion: reduce) { #voz i { animation: none; } }
+#pular { background: #F2F6FC; color: #0B1526; font-weight: 600; font-size: 18px; }
+#disco button:disabled { opacity: .3; } .fila button { white-space: nowrap; }
+.simples .fila:has(> :nth-child(3):not([hidden])) button { font-size: 16px; padding: 0 4px; }

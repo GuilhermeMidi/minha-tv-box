@@ -7,7 +7,7 @@ const http = u => { try { return /^https?:$/.test(new URL(u).protocol); } catch 
 exports.aberto = () => !!jan;
 exports.emFoco = () => !!jan?.isFocused();
 exports.fechar = () => { const j = jan; jan = null; j?.destroy(); };
-exports.abrir = (url, { limites, icone, aoFechar, aoFocar, aoDigitar, aoSenha, aoShorts }) => {
+exports.abrir = (url, { limites, icone, aoFechar, aoFocar, aoDigitar, aoSenha, aoShorts, aoVideo }) => {
   exports.fechar();
   const s = session.fromPartition('persist:sites');
   s.setPermissionRequestHandler((_w, p, ok) => ok(p === 'fullscreen'));
@@ -25,9 +25,11 @@ exports.abrir = (url, { limites, icone, aoFechar, aoFocar, aoDigitar, aoSenha, a
   // Clique de verdade, mas só dentro desta janela: alguns botões ignoram cliques simulados pela página.
   c.ipc.on('site-clicar', (_e, x, y) => {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (!j.isFocused()) j.focus();
     const p = { x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1 };
     c.sendInputEvent({ type: 'mouseMove', x: p.x, y: p.y }); c.sendInputEvent({ type: 'mouseDown', ...p }); c.sendInputEvent({ type: 'mouseUp', ...p });
   });
+  c.ipc.on('site-video', (_e, v) => aoVideo({ video: v?.video === true, pular: v?.pular === true }));
   c.ipc.on('site-shorts', (_e, v) => aoShorts(v === true));
   c.ipc.on('site-senha', (_e, v) => aoSenha(v === true));
   c.ipc.on('site-digitar', () => aoDigitar());

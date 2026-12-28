@@ -3,7 +3,7 @@ const $ = s => document.querySelector(s);
 let chave = location.hash.slice(1);
 try { if (chave) localStorage.chave = chave; else chave = localStorage.chave || ''; } catch { /* navegação privada */ }
 
-let ws, tentar, recusado = false, simples = false;
+let ws, tentar, recusado = false, lugar = '', simples = false;
 const estado = (t, ruim) => { $('#estado').textContent = t; $('#estado').classList.toggle('ruim', !!ruim); };
 /* Mensagens criptografadas com a chave do QR Code. A chave em si nunca passa pela rede. */
 const cofre = nacl.hash(new TextEncoder().encode('minha-tv-box:' + chave)).subarray(0, 32);
@@ -33,9 +33,16 @@ function conectar() {
     const m = decifrar(e.data); if (!m) return;
     if (m.aviso) estado(m.aviso, true);
     if ('simples' in m) { simples = m.simples; document.body.classList.toggle('simples', simples); $('[data-k=inicio]').textContent = simples ? 'Tela inicial' : 'Início'; }
-    if (m.lugar) { $('#texto').disabled = $('#falar').disabled = m.lugar !== 'site'; $('[data-k=telacheia]').disabled = m.lugar !== 'site'; $('[data-k=play]').disabled = m.lugar === 'launcher'; }
-    if (m.lugar) estado({ launcher: 'Conectado à tela inicial', site: 'Conectado ao site', programa: 'Outro programa aberto. Início volta ao launcher.' }[m.lugar]);
-    if ('shorts' in m) $('#shorts').hidden = !m.shorts;
+    if (m.lugar) {
+      lugar = m.lugar;
+      estado({ launcher: 'Conectado à tela inicial', site: 'Conectado ao site', programa: 'Programa aberto. As setas voltam à tela inicial.', navegador: 'Aberto no navegador. Toque em Início para sair.' }[lugar]);
+      $('#texto').disabled = $('#falar').disabled = lugar !== 'site';
+      $('[data-k=play]').disabled = lugar === 'launcher';
+      for (const b of document.querySelectorAll('#disco button, [data-k=voltar]')) b.disabled = lugar === 'navegador';
+    }
+    for (const c of ['shorts', 'video']) if (c in m) document.querySelectorAll(`[data-se=${c}]`).forEach(e => { e.hidden = !m[c]; });
+    if ('shorts' in m) $('[data-k=play]').parentElement.hidden = m.shorts; // nos Shorts, OK já pausa
+    if ('pular' in m) $('#pular').hidden = !m.pular;
     if ('senha' in m) modoSenha(m.senha);
     if (m.digitar) { $('#texto').focus(); estado('Escreva ou fale, e toque em Enviar'); }
   };
