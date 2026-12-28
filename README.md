@@ -49,10 +49,10 @@ Os instaladores não ficam no repositório, porque o do Windows passa do limite 
 
 O celular só manda setas, OK, voltar, texto, play e volume. Setas e texto só chegam à tela do launcher e aos sites abertos dentro dele; não há mouse nem digitação no resto do computador. Quem lê o QR Code tem esse mesmo controle, incluindo abrir os programas da tela inicial e usar contas que estiverem abertas nesses sites.
 
-A conexão é HTTP, sem criptografia: use só em rede de confiança. No modo Simples, o código muda a cada abertura.
+Tudo que o celular envia, inclusive texto e senhas, vai criptografado (XSalsa20-Poly1305) com a chave do QR Code, que não passa pela rede. A página do controle em si é aberta por HTTP, então alguém capaz de interceptar e alterar a rede ainda poderia trocá-la: use só em rede de confiança. No modo Simples, o código muda a cada abertura.
 
 No Windows, o instalador pede permissão uma vez para criar uma regra de firewall: só este programa, portas TCP 8770 a 8775, só em rede privada e só para aparelhos da mesma rede. Regras anteriores deste mesmo programa são trocadas por ela. A desinstalação remove a regra. Sem a permissão, o launcher funciona, mas o celular não conecta.
 
 ## Situação
 
-Versão 2.2.2. Testada em Ubuntu 24.04. A versão Windows, os sites reais dentro do launcher e o joystick ainda precisam de teste em um computador real.
+Versão 2.3. Testada em Ubuntu 24.04. A versão Windows, os sites reais dentro do launcher e o joystick ainda precisam de teste em um computador real.

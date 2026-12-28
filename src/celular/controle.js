@@ -5,20 +5,37 @@ try { if (chave) localStorage.chave = chave; else chave = localStorage.chave || 
 
 let ws, tentar, recusado = false, simples = false;
 const estado = (t, ruim) => { $('#estado').textContent = t; $('#estado').classList.toggle('ruim', !!ruim); };
-const enviar = m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
+/* Mensagens criptografadas com a chave do QR Code. A chave em si nunca passa pela rede. */
+const cofre = nacl.hash(new TextEncoder().encode('minha-tv-box:' + chave)).subarray(0, 32);
+const b64 = u => { let s = ''; for (const x of u) s += String.fromCharCode(x); return btoa(s); };
+const de64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+let desafio = null, numero = 0;
+const enviar = m => {
+  if (ws?.readyState !== 1 || !desafio) return;
+  const n = nacl.randomBytes(24), t = nacl.secretbox(new TextEncoder().encode(JSON.stringify({ de: 'cel', s: desafio, n: ++numero, m })), n, cofre), j = new Uint8Array(24 + t.length);
+  j.set(n); j.set(t, 24); ws.send(b64(j));
+};
+function decifrar(d) {
+  try {
+    const b = de64(d), t = nacl.secretbox.open(b.subarray(24), b.subarray(0, 24), cofre), p = t && JSON.parse(new TextDecoder().decode(t));
+    return p && p.de === 'pc' && p.s === desafio ? p.m : null;
+  } catch { return null; }
+}
 const vibrar = ms => navigator.vibrate?.(ms);
 function conectar() {
   clearTimeout(tentar);
   if (!chave) return estado('Leia de novo o código na tela do computador.', true);
   if (ws && ws.readyState < 2) return;
   ws = new WebSocket(`ws://${location.host}`);
-  ws.onopen = () => { ws.send(JSON.stringify({ chave })); };
+  desafio = null; numero = 0;
   ws.onmessage = e => {
-    const m = JSON.parse(e.data);
+    if (!desafio) { desafio = JSON.parse(e.data).desafio; return enviar({ oi: 1 }); }
+    const m = decifrar(e.data); if (!m) return;
     if (m.aviso) estado(m.aviso, true);
     if ('simples' in m) { simples = m.simples; document.body.classList.toggle('simples', simples); $('[data-k=inicio]').textContent = simples ? 'Tela inicial' : 'Início'; }
     if (m.lugar) { $('[data-k=telacheia]').disabled = m.lugar !== 'site'; $('[data-k=play]').disabled = m.lugar === 'launcher'; }
     if (m.lugar) estado({ launcher: 'Conectado à tela inicial', site: 'Conectado ao site', programa: 'Outro programa aberto. Início volta ao launcher.' }[m.lugar]);
+    if ('senha' in m) modoSenha(m.senha);
     if (m.digitar) { $('#texto').focus(); estado('Escreva ou fale, e toque em Enviar'); }
   };
   ws.onclose = e => {
@@ -49,17 +66,27 @@ $('#ok').addEventListener('click', e => { if (e.detail === 0) enviar({ k: 'ok' }
 
 /* Texto e voz. O navegador não libera o microfone numa página da rede de casa (sem https),
    então a voz usa o microfone do próprio teclado do celular. */
-let falando = false, pausa;
+let falando = false, pausa, senha = false;
+const mostrar = v => { $('#texto').type = senha && !v ? 'password' : 'text'; $('#olho').textContent = v ? 'Esconder' : 'Mostrar'; };
+// Quando o campo do site é de senha, o do celular também esconde o que é digitado.
+function modoSenha(v) {
+  if (v !== senha) { senha = v; $('#texto').value = ''; }
+  mostrar(false);
+  $('#olho').hidden = !v; $('#falar').hidden = v;
+  $('#texto').placeholder = v ? 'Senha' : 'Pesquisar'; $('#texto').setAttribute('aria-label', v ? 'Senha' : 'Pesquisar no site');
+  $('#ajuda').hidden = !v; $('#ajuda').textContent = v ? 'A senha vai criptografada e não fica guardada neste celular.' : '';
+}
+$('#olho').addEventListener('click', () => { mostrar($('#texto').type === 'password'); $('#texto').focus(); });
 const mandar = () => {
   clearTimeout(pausa);
-  const t = $('#texto').value.trim();
+  const t = senha ? $('#texto').value : $('#texto').value.trim();
   if (t) { enviar({ t }); vibrar(20); }
-  $('#texto').value = ''; $('#texto').blur();
+  $('#texto').value = ''; if (senha) mostrar(false); $('#texto').blur();
 };
-$('#falar').addEventListener('click', () => { $('#texto').value = ''; $('#texto').focus(); falando = true; $('#ajuda').hidden = false; });
-$('#texto').addEventListener('input', () => { clearTimeout(pausa); if (falando && $('#texto').value.trim()) pausa = setTimeout(mandar, 2000); });
+$('#falar').addEventListener('click', () => { $('#texto').value = ''; $('#texto').focus(); falando = true; $('#voz').hidden = false; });
+$('#texto').addEventListener('input', () => { if ($('#texto').value) $('#voz').hidden = true; clearTimeout(pausa); if (falando && $('#texto').value.trim()) pausa = setTimeout(mandar, 2000); });
 $('#texto').addEventListener('focus', () => document.body.classList.add('digitando'));
-$('#texto').addEventListener('blur', () => { document.body.classList.remove('digitando'); setTimeout(() => { if (document.activeElement !== $('#texto')) { falando = false; clearTimeout(pausa); $('#ajuda').hidden = true; } }, 150); });
+$('#texto').addEventListener('blur', () => { document.body.classList.remove('digitando'); setTimeout(() => { if (document.activeElement !== $('#texto')) { falando = false; clearTimeout(pausa); $('#voz').hidden = true; } }, 150); });
 $('#escrever').addEventListener('submit', e => { e.preventDefault(); mandar(); });
 addEventListener('contextmenu', e => { if (!e.target.matches('input')) e.preventDefault(); });
 conectar();

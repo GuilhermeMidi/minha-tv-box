@@ -35,7 +35,14 @@ if (window.top === window) {
     if (!r || !r.width) { moldura.style.display = 'none'; return; }
     Object.assign(moldura.style, { display: 'block', left: r.left - 9 + 'px', top: r.top - 9 + 'px', width: r.width + 18 + 'px', height: r.height + 18 + 'px' });
   }
-  (function laco() { if (atual) desenhar(); requestAnimationFrame(laco); })();
+  // Avisa o controle quando o campo escolhido é de senha, para ele esconder o que for digitado.
+  let campoSenha = null;
+  (function laco() {
+    if (atual) desenhar();
+    const s = !!document.activeElement?.matches?.('input[type=password]') || (!digitando() && !!atual?.isConnected && atual.matches('input[type=password]'));
+    if (s !== campoSenha) { campoSenha = s; ipcRenderer.send('site-senha', s); }
+    requestAnimationFrame(laco);
+  })();
 
   function ir(e) {
     atual = e;

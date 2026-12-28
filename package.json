@@ -1,6 +1,6 @@
 {
   "name": "minha-tv-box",
-  "version": "2.2.2",
+  "version": "2.3.0",
   "description": "Launcher no estilo TV Box",
   "main": "main.js",
   "scripts": {
@@ -54,6 +54,7 @@
   },
   "dependencies": {
     "qrcode": "^1.5.4",
+    "tweetnacl": "^1.0.3",
     "ws": "^8.23.4"
   }
 }
