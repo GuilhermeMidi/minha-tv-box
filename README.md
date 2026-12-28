@@ -47,7 +47,7 @@ Os instaladores não ficam no repositório, porque o do Windows passa do limite 
 
 ## Segurança
 
-O celular só manda setas, OK, voltar, texto, play e volume. Setas e texto só chegam à tela do launcher e aos sites abertos dentro dele; não há mouse nem digitação no resto do computador. Quem lê o QR Code tem esse mesmo controle, incluindo abrir os programas da tela inicial e usar contas que estiverem abertas nesses sites.
+O celular só manda setas, OK, voltar, texto, play e volume. Setas e texto só chegam à tela do launcher e aos sites abertos dentro dele; não há mouse nem digitação no resto do computador. Quem lê o QR Code tem esse mesmo controle, incluindo abrir os programas que já estão na tela inicial (adicionar, editar, opções e sair só funcionam no computador) e usar contas que estiverem abertas nesses sites.
 
 Tudo que o celular envia, inclusive texto e senhas, vai criptografado (XSalsa20-Poly1305) com a chave do QR Code, que não passa pela rede. A página do controle em si é aberta por HTTP, então alguém capaz de interceptar e alterar a rede ainda poderia trocá-la: use só em rede de confiança. No modo Simples, o código muda a cada abertura.
 

@@ -21,7 +21,7 @@ const arqConfig = path.join(dados, 'config.json');
 const dirIcones = path.join(dados, 'icones');
 const sistema = require(WIN ? './sistema/windows' : './sistema/linux')({ pasta, dados, iniciar });
 
-let win, config, cacheApps = null, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', senhaNoSite = false, modoAtual = null, atalhoOk = false, ultimoCelular = 0;
+let win, config, cacheApps = null, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', senhaNoSite = false, shortsNoSite = false, modoAtual = null, atalhoOk = false, ultimoCelular = 0;
 
 const PADRAO = {
   versao: 4, sons: true, iniciarComSistema: true, modo: null, wifi: '', tela: null, dicas: 'auto', mouseJoystick: true,
@@ -141,10 +141,10 @@ async function abrirSite(item) {
   const url = new URL(item.alvo);
   if (!/^https?:$/.test(url.protocol)) throw new Error('Endereço inválido');
   if (item.navegador === 'interno') {
-    senhaNoSite = false;
+    senhaNoSite = shortsNoSite = false;
     site.abrir(url.href, {
       limites: telaEscolhida().bounds, icone: path.join(__dirname, 'build', 'icon.png'), aoFocar: () => { if (site.aberto()) irPara('site'); },
-      aoFechar: () => { if (win && !site.aberto()) { irPara('launcher'); win.show(); win.focus(); } }, aoSenha: v => { senhaNoSite = v; celular.avisar({ senha: v }); }, aoDigitar: () => celular.avisar({ digitar: true })
+      aoFechar: () => { if (win && !site.aberto()) { irPara('launcher'); win.show(); win.focus(); } }, aoShorts: v => { shortsNoSite = v; celular.avisar({ shorts: v }); }, aoSenha: v => { senhaNoSite = v; celular.avisar({ senha: v }); }, aoDigitar: () => celular.avisar({ digitar: true })
     });
     irPara('site');
     return;
@@ -194,8 +194,8 @@ function voltarAoLauncher() {
 
 /* ---------- Controle pelo celular ---------- */
 const num = (v, max) => Math.max(-max, Math.min(max, Math.round(Number(v) || 0)));
-const LAUNCHER = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'editar'];
-const SITE = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'play', 'telacheia'];
+const LAUNCHER = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar']; // editar, adicionar, opções e sair: só no computador
+const SITE = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'play', 'telacheia', 'proximo', 'anterior'];
 const SISTEMA = ['volmais', 'volmenos', 'mudo']; // únicas teclas que o celular manda para fora do launcher
 const navegar = c => win?.webContents.send('comando', c);
 // Por segurança, o celular só mexe na tela do launcher e nos sites abertos dentro dele.
@@ -205,7 +205,6 @@ async function receber(m) {
   if (typeof m.t === 'string') {
     const t = m.t.slice(0, 500).replace(/[\r\n]+/g, ' ');
     if (lugar === 'site') return site.texto(t, true);
-    if (lugar === 'launcher' && win) { navegar('celular'); if (!win.isFocused()) win.focus(); return win.webContents.insertText(t); }
     return;
   }
   if (typeof m.k !== 'string') return;
@@ -219,7 +218,7 @@ async function receber(m) {
 // Onde a pessoa está: 'launcher', 'site' (dentro do launcher) ou 'programa' (outro app aberto por aqui).
 // Não depende de qual janela está na frente, para o controle continuar valendo se outra janela roubar o foco.
 const irPara = l => { lugar = l; contarLugar(); };
-const contarLugar = () => celular.avisar({ lugar, senha: lugar === 'site' && senhaNoSite, simples: modoAtual === 'simples' });
+const contarLugar = () => celular.avisar({ lugar, senha: lugar === 'site' && senhaNoSite, shorts: lugar === 'site' && shortsNoSite, simples: modoAtual === 'simples' });
 async function ligarCelular() {
   await celular.ligar({ raiz: path.join(__dirname, 'src'), segredo: config.chave, receber,
     mudou: () => { win?.webContents.send('celulares', celular.conectados()); contarLugar(); } });

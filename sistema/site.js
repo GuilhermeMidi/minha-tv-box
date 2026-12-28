@@ -7,7 +7,7 @@ const http = u => { try { return /^https?:$/.test(new URL(u).protocol); } catch 
 exports.aberto = () => !!jan;
 exports.emFoco = () => !!jan?.isFocused();
 exports.fechar = () => { const j = jan; jan = null; j?.destroy(); };
-exports.abrir = (url, { limites, icone, aoFechar, aoFocar, aoDigitar, aoSenha }) => {
+exports.abrir = (url, { limites, icone, aoFechar, aoFocar, aoDigitar, aoSenha, aoShorts }) => {
   exports.fechar();
   const s = session.fromPartition('persist:sites');
   s.setPermissionRequestHandler((_w, p, ok) => ok(p === 'fullscreen'));
@@ -28,6 +28,7 @@ exports.abrir = (url, { limites, icone, aoFechar, aoFocar, aoDigitar, aoSenha })
     const p = { x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1 };
     c.sendInputEvent({ type: 'mouseMove', x: p.x, y: p.y }); c.sendInputEvent({ type: 'mouseDown', ...p }); c.sendInputEvent({ type: 'mouseUp', ...p });
   });
+  c.ipc.on('site-shorts', (_e, v) => aoShorts(v === true));
   c.ipc.on('site-senha', (_e, v) => aoSenha(v === true));
   c.ipc.on('site-digitar', () => aoDigitar());
   j.on('app-command', (_e, k) => { if (k === 'browser-backward') c.send('comando', 'voltar'); });

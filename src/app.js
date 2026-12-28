@@ -178,7 +178,7 @@ const BOTOES = {
   teclado: { ok: 'Enter', editar: 'M', voltar: 'Esc', casa: estado => estado.atalhoOk ? 'Ctrl + Alt + H' : null, setas: 'Setas' },
   mouse: { ok: 'Clique', editar: 'Botão direito', voltar: 'Clique fora', casa: estado => estado.atalhoOk ? 'Ctrl + Alt + H' : null, setas: 'Setas' },
   tv: { ok: 'OK', editar: 'Segure OK', voltar: 'Voltar', casa: () => null, setas: 'Setas' },
-  celular: { ok: 'OK', editar: 'Segure OK', voltar: 'Voltar', casa: () => estado.modo === 'simples' ? 'Tela inicial' : 'Início', setas: 'Setas' },
+  celular: { ok: 'OK', editar: null, voltar: 'Voltar', casa: () => estado.modo === 'simples' ? 'Tela inicial' : 'Início', setas: 'Setas' },
   xbox: { ok: 'A', editar: 'Y', voltar: 'B', casa: () => 'Segure os 2 botões do meio', setas: 'Direcional' },
   play: { ok: '✕', editar: '△', voltar: '○', casa: () => 'Segure Create e Options', setas: 'Direcional' }
 };
@@ -192,7 +192,7 @@ function dicas() {
   const t = movendo ? [[b.setas, 'Mudar de lugar'], [b.ok, 'Pronto']]
     : pilha.length ? [[b.ok, 'Escolher'], [b.voltar, 'Voltar']]
     : simples() ? [[b.ok, 'Abrir'], casa ? [casa, 'Voltar para esta tela'] : null].filter(Boolean)
-    : [[b.ok, 'Abrir'], [b.editar, 'Editar bloco'], casa ? [casa, 'Voltar para cá de outro app'] : null].filter(Boolean);
+    : [[b.ok, 'Abrir'], b.editar && [b.editar, 'Editar bloco'], casa ? [casa, 'Voltar para cá de outro app'] : null].filter(Boolean);
   $('#dicas').replaceChildren(...t.map(([k, v]) => el('span', {}, el('kbd', { textContent: k, className: k.length === 1 && dispositivo !== 'teclado' ? 'bola' : '' }), v)));
 }
 
@@ -429,9 +429,9 @@ function telaSair() {
 $('#bCelular').onclick = telaCelular; $('#bOpcoes').onclick = telaOpcoes; $('#bSair').onclick = telaSair;
 
 /* ---------- Navegação por setas (teclado, controle remoto e joystick) ---------- */
-function andar(dir) {
+function andar(dir, soBlocos) {
   if (movendo) return mover(dir);
-  const raiz = pilha.at(-1) || inicio, todos = [...raiz.querySelectorAll('.f')].filter(e => e.offsetParent), atual = document.activeElement;
+  const raiz = pilha.at(-1) || inicio, todos = [...raiz.querySelectorAll('.f')].filter(e => e.offsetParent && (!soBlocos || itemDe(e))), atual = document.activeElement;
   if (!todos.includes(atual)) return todos[0]?.focus();
   const a = atual.getBoundingClientRect(), hor = dir === 'ArrowLeft' || dir === 'ArrowRight', s = dir === 'ArrowRight' || dir === 'ArrowDown' ? 1 : -1;
   let melhor, nota = Infinity;
@@ -507,8 +507,16 @@ addEventListener('focus', () => { if (estado && !document.activeElement?.matches
 tv.aoComando(c => {
   if (c === 'voltar-tv') { usar('tv'); return voltar(); }
   usar('celular');
-  const seta = { cima: 'ArrowUp', baixo: 'ArrowDown', esquerda: 'ArrowLeft', direita: 'ArrowRight' }[c];
-  if (seta) andar(seta); else if (c === 'ok') escolher(); else if (c === 'voltar') voltar(); else if (c === 'editar') editar();
+  if (escolhendo) return;
+  // O celular só escolhe e abre o que já está na tela inicial. Adicionar, editar, opções e sair ficam para quem está no computador.
+  if (pilha.length) {
+    if (pilha.at(-1) !== painelCelular) return c === 'celular' ? undefined : avisar('Feche esta tela no computador para usar o celular.');
+    fecharPaineis(false);
+  }
+  if (movendo || c === 'celular') return;
+  const atual = document.activeElement, seta = { cima: 'ArrowUp', baixo: 'ArrowDown', esquerda: 'ArrowLeft', direita: 'ArrowRight' }[c];
+  if (!itemDe(atual)) { const b = inicio.querySelector('.bloco[data-uid]:not([data-uid=undefined])'); if (b) { b.focus({ preventScroll: true }); revelar(b); } return; }
+  if (seta) andar(seta, true); else if (c === 'ok') abrir(itemDe(atual));
 });
 
 /* Joystick. No launcher: A abre, B volta, Y edita. Em um site: analógico move o mouse, A clica.

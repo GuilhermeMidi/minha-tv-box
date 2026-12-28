@@ -33,8 +33,9 @@ function conectar() {
     const m = decifrar(e.data); if (!m) return;
     if (m.aviso) estado(m.aviso, true);
     if ('simples' in m) { simples = m.simples; document.body.classList.toggle('simples', simples); $('[data-k=inicio]').textContent = simples ? 'Tela inicial' : 'Início'; }
-    if (m.lugar) { $('[data-k=telacheia]').disabled = m.lugar !== 'site'; $('[data-k=play]').disabled = m.lugar === 'launcher'; }
+    if (m.lugar) { $('#texto').disabled = $('#falar').disabled = m.lugar !== 'site'; $('[data-k=telacheia]').disabled = m.lugar !== 'site'; $('[data-k=play]').disabled = m.lugar === 'launcher'; }
     if (m.lugar) estado({ launcher: 'Conectado à tela inicial', site: 'Conectado ao site', programa: 'Outro programa aberto. Início volta ao launcher.' }[m.lugar]);
+    if ('shorts' in m) $('#shorts').hidden = !m.shorts;
     if ('senha' in m) modoSenha(m.senha);
     if (m.digitar) { $('#texto').focus(); estado('Escreva ou fale, e toque em Enviar'); }
   };
@@ -58,10 +59,7 @@ for (const b of document.querySelectorAll('[data-k]')) {
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, parar);
   b.addEventListener('click', e => { if (e.detail === 0) agir(); }); // leitor de tela e teclado
 }
-let segura, longo;
-$('#ok').addEventListener('pointerdown', e => { e.preventDefault(); vibrar(12); longo = false; if (!simples) segura = setTimeout(() => { longo = true; vibrar(40); enviar({ k: 'editar' }); }, 600); });
-$('#ok').addEventListener('pointerup', () => { clearTimeout(segura); if (!longo) enviar({ k: 'ok' }); longo = true; });
-for (const ev of ['pointerleave', 'pointercancel']) $('#ok').addEventListener(ev, () => { clearTimeout(segura); longo = true; });
+$('#ok').addEventListener('pointerdown', e => { e.preventDefault(); vibrar(12); enviar({ k: 'ok' }); });
 $('#ok').addEventListener('click', e => { if (e.detail === 0) enviar({ k: 'ok' }); });
 
 /* Texto e voz. O navegador não libera o microfone numa página da rede de casa (sem https),
