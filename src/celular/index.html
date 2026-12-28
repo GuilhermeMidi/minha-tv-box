@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B1526">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Controle da TV Box</title>
+<link rel="icon" href="/icone.png"><link rel="apple-touch-icon" href="/icone.png">
+<link rel="stylesheet" href="/controle.css">
+</head>
+<body>
+<header>
+  <p id="estado" role="status">Conectando…</p>
+  <div role="tablist"><button role="tab" id="aSetas" aria-selected="true">Setas</button><button role="tab" id="aMouse" aria-selected="false">Mouse</button></div>
+</header>
+<main>
+  <section id="setas">
+    <div id="disco">
+      <button data-k="cima" data-rep aria-label="Cima"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button>
+      <button data-k="esquerda" data-rep aria-label="Esquerda"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button id="ok">OK</button>
+      <button data-k="direita" data-rep aria-label="Direita"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button data-k="baixo" data-rep aria-label="Baixo"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>
+    </div>
+  </section>
+  <section id="mouse" hidden>
+    <div id="toque"><p>Arraste para mover. Toque para clicar.<br>Dois dedos para rolar a página.</p></div>
+    <div class="fila"><button data-c="l">Clique</button><button data-c="r">Botão direito</button></div>
+    <div class="fila"><button data-k="endereco">Digitar endereço</button><button data-k="telacheia">Tela cheia</button></div>
+  </section>
+</main>
+<footer>
+  <div class="fila"><button data-k="voltar">Voltar</button><button data-k="inicio" class="forte">Início</button><button data-k="esc">Esc</button></div>
+  <div class="fila"><button data-k="volmenos" data-rep aria-label="Diminuir volume">Vol −</button><button data-k="play">Play</button><button data-k="volmais" data-rep aria-label="Aumentar volume">Vol +</button></div>
+  <form id="escrever"><input id="texto" placeholder="Escrever…" autocomplete="off" autocapitalize="off" enterkeyhint="send" aria-label="Escrever no computador"><button type="button" data-k="apagar" data-rep aria-label="Apagar">Apagar</button><button>Enviar</button></form>
+</footer>
+<script src="/controle.js"></script>
+</body>
+</html>

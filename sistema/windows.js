@@ -1,0 +1,57 @@
+const { spawn } = require('child_process');
+const { shell } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+function powershell(script, args) {
+  return new Promise((ok, erro) => {
+    const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+    const p = spawn(exe, ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, ...args], { windowsHide: true });
+    let err = '';
+    p.stderr.on('data', d => { err += d; });
+    p.on('error', erro);
+    p.on('close', c => c === 0 ? ok() : erro(new Error(err || 'código ' + c)));
+  });
+}
+
+module.exports = ({ pasta, dados, iniciar }) => {
+  const alvoShell = i => i.tipo === 'app' ? 'shell:AppsFolder\\' + i.alvo : i.alvo;
+  return {
+    async listarApps() {
+      const saida = path.join(dados, 'apps.json');
+      await powershell(path.join(pasta, 'ps', 'apps.ps1'), ['-Saida', saida]);
+      return JSON.parse(fs.readFileSync(saida, 'utf8')).filter(a => a.nome && a.id && !/^https?:/i.test(a.id));
+    },
+    // Extrai os ícones para os arquivos indicados: [{ item, arquivo }]
+    async extrairIcones(lista) {
+      const ent = path.join(dados, `icones-${process.hrtime.bigint()}.json`);
+      fs.writeFileSync(ent, JSON.stringify(lista.map(l => ({ alvo: alvoShell(l.item), arquivo: l.arquivo }))));
+      try { await powershell(path.join(pasta, 'ps', 'icons.ps1'), ['-Entrada', ent]); }
+      finally { fs.rmSync(ent, { force: true }); }
+    },
+    async abrirApp(item) {
+      if (item.tipo === 'app') return iniciar(path.join(process.env.SystemRoot, 'explorer.exe'), [alvoShell(item)]);
+      if (!fs.existsSync(item.alvo)) throw new Error('O arquivo não existe mais');
+      const e = await shell.openPath(item.alvo);
+      if (e) throw new Error(e);
+    },
+    navegadores() {
+      const bases = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].filter(Boolean);
+      return [
+        ['chrome', 'Google Chrome', 'Google\\Chrome\\Application\\chrome.exe'],
+        ['edge', 'Microsoft Edge', 'Microsoft\\Edge\\Application\\msedge.exe'],
+        ['brave', 'Brave', 'BraveSoftware\\Brave-Browser\\Application\\brave.exe'],
+        ['vivaldi', 'Vivaldi', 'Vivaldi\\Application\\vivaldi.exe'],
+        ['opera', 'Opera', 'Programs\\Opera\\opera.exe'],
+        ['operagx', 'Opera GX', 'Programs\\Opera GX\\opera.exe'],
+        ['firefox', 'Firefox', 'Mozilla Firefox\\firefox.exe']
+      ].flatMap(([id, nome, rel]) => {
+        const exe = bases.map(b => path.join(b, rel)).find(p => fs.existsSync(p));
+        return exe ? [{ id, nome, exe, perfil: path.join(dados, 'navegador-' + id) }] : [];
+      });
+    },
+    fechar: pid => spawn('taskkill', ['/PID', String(pid)], { windowsHide: true }).on('error', () => {}),
+    desligar: () => spawn('shutdown', ['/s', '/t', '0'], { windowsHide: true }),
+    filtroArquivo: [{ name: 'Programas e atalhos', extensions: ['exe', 'lnk', 'url', 'bat'] }]
+  };
+};

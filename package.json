@@ -1,0 +1,59 @@
+{
+  "name": "minha-tv-box",
+  "version": "2.1.0",
+  "description": "Launcher no estilo TV Box",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "bash build/montar.sh"
+  },
+  "author": "Guilherme",
+  "devDependencies": {
+    "@fontsource-variable/lexend": "^6.0.1",
+    "@fontsource-variable/unbounded": "^6.0.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "productName": "Minha TV Box",
+  "private": true,
+  "build": {
+    "appId": "br.guilherme.minhatvbox",
+    "electronVersion": "45.8.2",
+    "electronDist": "dl",
+    "electronLanguages": [
+      "pt-BR",
+      "en-US"
+    ],
+    "files": [
+      "main.js",
+      "preload.js",
+      "sistema/**",
+      "src/**",
+      "build/icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "ps",
+        "to": "ps"
+      },
+      {
+        "from": "linux/injetor.py",
+        "to": "linux/injetor.py"
+      }
+    ],
+    "win": {
+      "target": "dir",
+      "icon": "build/icon.png"
+    },
+    "publish": null,
+    "linux": {
+      "target": "dir",
+      "executableName": "minha-tv-box",
+      "category": "AudioVideo"
+    }
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.4"
+  }
+}

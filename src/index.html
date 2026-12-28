@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
+<title>Minha TV Box</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="fundo" aria-hidden="true"></div>
+<main id="inicio">
+  <header>
+    <p id="relogio"><time id="hora"></time><span id="data"></span></p>
+    <nav>
+      <button class="f botao" id="bPronto" hidden>Concluir ajustes</button>
+      <button class="f botao" id="bCelular">Celular</button>
+      <button class="f botao" id="bOpcoes">Opções</button>
+      <button class="f botao" id="bSair">Sair</button>
+    </nav>
+  </header>
+  <section id="facil" hidden>
+    <div><h1>O que você quer abrir?</h1><div id="grade"></div></div>
+    <aside id="cartao"><h2>Use o celular como controle</h2><div id="quadroQr"></div><ol><li id="passoWifi"></li><li>Aponte a câmera do celular para o código</li><li>Toque no link que aparecer</li></ol><p id="situacao" role="status"></p></aside>
+  </section>
+  <section id="destaque" aria-live="polite"><div id="logo"></div><div><h1 id="nome"></h1><p id="sobre"></p></div></section>
+  <h2>Aplicativos</h2>
+  <section class="trilho" id="apps" aria-label="Aplicativos"></section>
+  <h2>Sites e atalhos</h2>
+  <section class="trilho" id="sites" aria-label="Sites e atalhos"></section>
+</main>
+<footer id="dicas"></footer>
+<div id="camada" hidden></div>
+<div id="aviso" role="status"></div>
+<div id="ligar"><i></i></div>
+<script src="app.js"></script>
+</body>
+</html>

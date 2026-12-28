@@ -1,0 +1,5 @@
+node_modules/
+dist/
+dl/
+__pycache__/
+*.log
