@@ -42,3 +42,10 @@ button:disabled { opacity: .35; }
 #pular { background: #F2F6FC; color: #0B1526; font-weight: 600; font-size: 18px; }
 #disco button:disabled { opacity: .3; } .fila button { white-space: nowrap; }
 .simples .fila:has(> :nth-child(3):not([hidden])) button { font-size: 16px; padding: 0 4px; }
+
+.abas { display: grid; grid-template-columns: 1fr 1fr; background: #14243E; border-radius: 16px; padding: 4px; flex-shrink: 0; }
+.abas button { background: none; min-height: 44px; border-radius: 12px; color: #AFC0DA; } .abas [aria-selected=true] { background: #F2F6FC; color: #0B1526; }
+.digitando .abas { display: none; }
+#programas { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; align-content: start; overflow-y: auto; }
+#programas button { min-height: 128px; padding: 14px 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border-radius: 20px; touch-action: pan-y; font-size: 16px; }
+#programas img, #programas i { width: 60px; height: 60px; object-fit: contain; } #programas i { display: grid; place-items: center; border-radius: 14px; background: #2B4470; font: 600 26px Lexend, sans-serif; }

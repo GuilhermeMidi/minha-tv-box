@@ -53,6 +53,14 @@ Tudo que o celular envia, inclusive texto e senhas, vai criptografado (XSalsa20-
 
 No Windows, o instalador pede permissão uma vez para criar uma regra de firewall: só este programa, portas TCP 8770 a 8775, só em rede privada e só para aparelhos da mesma rede. Regras anteriores deste mesmo programa são trocadas por ela. A desinstalação remove a regra. Sem a permissão, o launcher funciona, mas o celular não conecta.
 
+## Recursos
+
+- **Logos**: Globoplay, HBO Max, Netflix, Prime Video, Spotify, YouTube, YouTube Music, Disney+ e Twitch usam o logo publicado pela própria empresa na App Store. Outros sites usam o maior ícone que o site oferece, e canais do YouTube usam a foto do canal. Os logos são renovados a cada 30 dias.
+- **Programas no celular**: a aba "Programas" mostra os blocos da tela inicial. O celular só abre o que já está nela.
+- **Descanso de tela**: relógio em fundo preto depois de 10 minutos na tela inicial. Dá para desligar em Opções.
+- **Sair das contas dos sites**: apaga os logins feitos pelo launcher, sem mexer nos navegadores do dia a dia.
+- **Copiar configuração**: salva os blocos e as opções em um arquivo para usar em outro computador. O arquivo não leva senhas nem o código do celular.
+
 ## Situação
 
-Versão 2.4. Testada em Ubuntu 24.04. A versão Windows, os sites reais dentro do launcher e o joystick ainda precisam de teste em um computador real.
+Versão 2.5. Testada em Ubuntu 24.04, com páginas de teste. O instalador do Windows, os sites reais dentro do launcher e o joystick ainda precisam de teste em um computador real.

@@ -66,6 +66,11 @@ function analisar(src) {
       const rgb = [0, 1, 2].map(i => Math.round(m[i] / m[3]));
       const cw = (x1 - x0 + 1) / k, ch = (y1 - y0 + 1) / k, r = el('canvas', { width: Math.ceil(cw), height: Math.ceil(ch) });
       r.getContext('2d').drawImage(im, x0 / k, y0 / k, cw, ch, 0, 0, r.width, r.height);
+      // Logo com fundo inteiro (como os de loja de aplicativos): arredonda os cantos.
+      const canto = (a, b) => d[(b * w + a) * 4 + 3] > 230;
+      if (x1 - x0 > w * .8 && canto(x0 + 1, y0 + 1) && canto(x1 - 1, y0 + 1) && canto(x0 + 1, y1 - 1) && canto(x1 - 1, y1 - 1)) {
+        const g = r.getContext('2d'); g.globalCompositeOperation = 'destination-in'; g.beginPath(); g.roundRect(0, 0, r.width, r.height, Math.min(r.width, r.height) * .22); g.fill();
+      }
       ok({ src: r.toDataURL(), rgb });
     };
     im.src = src;
@@ -91,14 +96,25 @@ function pintar(b, item) {
   capa.replaceChildren(info?.src ? el('img', { src: info.src, alt: '' }) : el('b', { textContent: item.nome.trim()[0]?.toUpperCase() || '?' }));
   if (document.activeElement === b) destacar(b);
 }
+const tentando = new Set();
 async function buscarIcone(item, forcar) {
-  if (infoIcones.has(item.uid) && !forcar) return;
-  const src = await chamar('iconeItem', item).catch(() => null);
-  if (!src) return;
-  const a = await analisar(src);
-  if (a) infoIcones.set(item.uid, item.icone ? { src, rgb: a.rgb, cheia: true } : a);
+  if ((infoIcones.has(item.uid) && !forcar) || tentando.has(item.uid)) return;
+  tentando.add(item.uid);
+  const src = await chamar('iconeItem', item).catch(() => null), a = src && await analisar(src);
+  tentando.delete(item.uid);
+  // Sem logo ainda (internet demorou, por exemplo): tenta de novo em 20 segundos.
+  if (!a) return setTimeout(() => { if (config.itens.includes(item)) buscarIcone(item); }, 20000);
+  infoIcones.set(item.uid, item.icone ? { src, rgb: a.rgb, cheia: true } : a);
   const b = blocoDe(item.uid);
   if (b) pintar(b, item);
+  mandarCatalogo();
+}
+// O celular mostra os mesmos blocos, com o mesmo logo, em tamanho pequeno.
+let tCatalogo;
+const reduzir = src => new Promise(ok => { const im = new Image(); im.onerror = () => ok(null); im.onload = () => { const e = 96 / Math.max(im.width, im.height), c = el('canvas', { width: Math.max(1, Math.round(im.width * e)), height: Math.max(1, Math.round(im.height * e)) }); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL('image/webp', .9)); }; im.src = src; });
+function mandarCatalogo() {
+  clearTimeout(tCatalogo);
+  tCatalogo = setTimeout(async () => chamar('catalogo', await Promise.all(config.itens.map(async i => ({ uid: i.uid, nome: i.nome, img: infoIcones.has(i.uid) ? await reduzir(infoIcones.get(i.uid).src) : null })))).catch(() => {}), 300);
 }
 function novoBloco(item) {
   const b = el('button', { className: 'f bloco', onclick: () => movendo ? fimMover() : abrir(item), oncontextmenu: e => { e.preventDefault(); if (!movendo && !simples()) menuItem(item); } },
@@ -131,7 +147,7 @@ function desenhar(focar) {
     b.focus({ preventScroll: true }); revelar(b);
   }
 }
-const gravar = () => chamar('salvarItens', config.itens).catch(() => avisar('Não consegui salvar a mudança.'));
+const gravar = () => (mandarCatalogo(), chamar('salvarItens', config.itens)).catch(() => avisar('Não consegui salvar a mudança.'));
 async function abrir(item) {
   if (Date.now() - abrindo < 1500) return; // evita abrir duas vezes no toque duplo
   abrindo = Date.now(); som(660, .12); avisar(`Abrindo ${item.nome}…`);
@@ -352,9 +368,47 @@ function telaOpcoes() {
     c.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); ok(); } };
     painel('Nome do Wi-Fi', c, lista(linha('Salvar', ok)), el('p', { textContent: 'Aparece no cartão do código, para a pessoa saber em qual rede ligar o celular.' }));
   }, { valor: config.wifi || 'Não informado' }) : null;
-  painel('Opções', lista(lModo, lReabrir, lWifi, liga('Sons de navegação', 'sons'), liga('Abrir junto com o computador', 'iniciarComSistema'), lDicas, liga('Joystick vira mouse nos sites', 'mouseJoystick'), tela),
+  const lContas = linha('Sair das contas dos sites', () => painel('Sair das contas dos sites?', el('p', { textContent: 'YouTube, Netflix e os outros sites abertos pelo launcher vão pedir login de novo. Seus navegadores do dia a dia não mudam.' }),
+    lista(linha('Cancelar', voltar), linha('Sair de todas as contas', async () => {
+      avisar('Saindo das contas…');
+      try { await chamar('esquecerContas'); voltar(); avisar('Pronto. Nenhuma conta ficou conectada.'); } catch { avisar('Não consegui sair de todas. Feche os sites abertos e tente de novo.'); }
+    }, { perigo: true }))));
+  const lCopiar = linha('Salvar esta configuração em um arquivo', async () => {
+    try { if (await chamar('exportar')) avisar('Configuração salva. Leve o arquivo para o outro computador.'); } catch { avisar('Não consegui salvar o arquivo.'); }
+  });
+  const lUsar = linha('Usar uma configuração salva', async () => {
+    try {
+      const r = await chamar('importar'); if (!r) return;
+      config = r.config; infoIcones.clear(); ultimoUid = null; fecharPaineis();
+      avisar(r.fora.length ? `Configuração aplicada. Não estão instalados aqui: ${r.fora.join(', ')}.` : 'Configuração aplicada.');
+    } catch (e) { avisar(/não é uma configuração/.test(e.message) ? e.message + '.' : 'Não consegui ler esse arquivo.'); }
+  });
+  painel('Opções', lista(lModo, lReabrir, lWifi, liga('Sons de navegação', 'sons'), liga('Abrir junto com o computador', 'iniciarComSistema'), lDicas, liga('Joystick vira mouse nos sites', 'mouseJoystick'), liga('Descanso de tela depois de 10 minutos', 'descanso'), tela, lContas, lCopiar, lUsar),
     estado.atalhoOk ? null : el('p', { textContent: 'O atalho Ctrl + Alt + H não pôde ser ligado neste computador. Volte para cá pelo celular, pelo joystick ou abrindo o launcher de novo.' }));
 }
+
+/* ---------- Descanso de tela: evita marcar a TV quando ninguém está usando ---------- */
+const PARADO = 10 * 60 * 1000;
+let ultimoUso = Date.now(), descansando = false;
+function acordar() { // devolve true se o toque serviu só para acordar
+  ultimoUso = Date.now();
+  if (!descansando) return false;
+  descansando = false; $('#descanso').hidden = true;
+  return true;
+}
+function verDescanso() {
+  if (descansando) {
+    const c = $('#descanso > div'), r = c.getBoundingClientRect();
+    if (Date.now() % 30000 < 1000) { c.style.left = Math.random() * Math.max(0, innerWidth - r.width) + 'px'; c.style.top = Math.random() * Math.max(0, innerHeight - r.height) + 'px'; }
+    $('#horaDescanso').textContent = $('#hora').textContent;
+  } else if (config?.descanso && !pilha.length && !movendo && !ajuste && Date.now() - ultimoUso > PARADO) {
+    descansando = true;
+    $('#qrDescanso').hidden = !(estado.modo === 'simples' && qrAtual);
+    if (!$('#qrDescanso').hidden) $('#qrDescanso img').src = qrAtual;
+    $('#horaDescanso').textContent = $('#hora').textContent; $('#descanso').hidden = false;
+  }
+}
+setInterval(verDescanso, 1000);
 
 /* ---------- Modo simples ---------- */
 // F2 abre os ajustes para quem cuida do computador; as outras pessoas só veem os blocos e o código.
@@ -466,6 +520,7 @@ const SO_TV = /^(BrowserBack|GoBack|BrowserHome|GoHome|Select|Accept|ChannelUp|C
 const COMUNS = /^(Arrow.*|Enter|Backspace|ContextMenu|Media.*|AudioVolume.*|Unidentified)$/;
 let segura = null, longo = false;
 addEventListener('keydown', e => {
+  if (acordar()) return e.preventDefault();
   if (SO_TV.test(e.key)) usar('tv'); else if (!(COMUNS.test(e.key) && dispositivo === 'tv')) usar('teclado');
   const digitando = e.target.matches('input');
   if (e.key === 'F2' && estado?.modo === 'simples' && !pilha.length && !movendo) { e.preventDefault(); return ajustar(!ajuste); }
@@ -495,6 +550,7 @@ addEventListener('contextmenu', e => e.preventDefault());
 let mexeu = 0;
 addEventListener('mousemove', async e => {
   if (Math.abs(e.movementX) + Math.abs(e.movementY) < 3) return;
+  acordar();
   const agora = Date.now();
   if (agora - mexeu > 400) { mexeu = agora; if (!await chamar('usandoCelular').catch(() => false)) usar('mouse'); else usar('celular'); chamar('aqui').catch(() => {}); }
   const b = e.target.closest?.('.bloco');
@@ -505,6 +561,8 @@ addEventListener('focus', () => { if (estado && !document.activeElement?.matches
 
 /* Celular (e a tecla voltar de alguns controles de TV) */
 tv.aoComando(c => {
+  if (c.startsWith('abriu-')) { siteAberto = { 'abriu-interno': 'interno', 'abriu-externo': 'externo' }[c] || false; acordar(); return; }
+  if (acordar() && c !== 'celular') return;
   if (c === 'voltar-tv') { usar('tv'); return voltar(); }
   usar('celular');
   if (escolhendo) return;
@@ -540,6 +598,7 @@ function lerControles() {
   else if (!seguro) seguro = agora;
   else if (seguro > 0 && agora - seguro > 1000) { seguro = -1; siteAberto = false; usar('joystick'); chamar('voltarAoLauncher').catch(() => {}); }
   const novo = k => b[k] && !antes[k];
+  if (document.hasFocus() && Object.keys(b).some(k => b[k])) { if (acordar()) { antes = b; for (const k in b) repete[k] = agora + 500; return; } }
   if (document.hasFocus() && !combo) {
     for (const k of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
       if (!novo(k) && !(b[k] && agora > repete[k])) continue;

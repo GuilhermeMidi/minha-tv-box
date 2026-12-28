@@ -12,6 +12,8 @@
 </head>
 <body>
 <p id="estado" role="status">Conectando…</p>
+<div role="tablist" class="abas"><button role="tab" id="aSetas" aria-selected="true">Controle</button><button role="tab" id="aProgramas" aria-selected="false">Programas</button></div>
+<main id="programas" hidden></main>
 <main id="setas">
   <div id="disco">
     <button data-k="cima" data-rep aria-label="Cima"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button>
@@ -21,7 +23,7 @@
     <button data-k="baixo" data-rep aria-label="Baixo"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>
   </div>
 </main>
-<footer>
+<footer id="botoes">
   <div class="fila"><button data-k="voltar">Voltar</button><button data-k="inicio" class="forte">Início</button></div>
   <button data-k="pular" id="pular" hidden>Pular anúncio</button>
   <div class="fila some" data-se="shorts" hidden><button data-k="anterior" class="forte">Short anterior</button><button data-k="proximo" class="forte">Próximo short</button></div>

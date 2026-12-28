@@ -119,3 +119,8 @@ h2 { font-size: 1.35rem; font-weight: 600; padding: 0 var(--lado); flex-shrink: 
 #grade:has(> :nth-child(7)) { grid-template-columns: repeat(4, 1fr); gap: 2rem 1.5rem; }
 #grade:has(> :nth-child(7)) .bloco span { font-size: 1.5rem; } #grade:has(> :nth-child(7)) .capa img { width: 5rem; height: 5rem; }
 #grade:has(> :nth-child(7)) .capa.cheia img { width: 100%; height: 100%; }
+
+#descanso { position: fixed; inset: 0; background: #000; cursor: none; }
+#descanso > div { position: absolute; left: 30vw; top: 35vh; padding: 3rem; display: flex; align-items: center; gap: 3rem; transition: left 2s, top 2s; }
+#horaDescanso { font: 300 8rem/1 Unbounded, sans-serif; letter-spacing: -.05em; color: #8FA0BC; font-variant-numeric: tabular-nums; }
+#qrDescanso img { width: 11rem; opacity: .75; display: block; border-radius: .6rem; } #qrDescanso figcaption { font-size: 1.1rem; color: #8FA0BC; margin-top: .7rem; text-align: center; }

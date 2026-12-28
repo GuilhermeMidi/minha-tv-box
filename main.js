@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, screen, globalShortcut, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, screen, globalShortcut, net, nativeImage, session } = require('electron');
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -24,7 +24,7 @@ const sistema = require(WIN ? './sistema/windows' : './sistema/linux')({ pasta, 
 let win, config, cacheApps = null, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', senhaNoSite = false, shortsNoSite = false, videoNoSite = {}, modoAtual = null, atalhoOk = false, ultimoCelular = 0;
 
 const PADRAO = {
-  versao: 5, sons: true, iniciarComSistema: true, modo: null, wifi: '', tela: null, dicas: 'auto', mouseJoystick: true,
+  versao: 5, sons: true, iniciarComSistema: true, modo: null, wifi: '', tela: null, dicas: 'auto', mouseJoystick: true, descanso: true,
   celular: false, chave: '', padroes: 0,
 itens: []
 };
@@ -85,6 +85,11 @@ function iniciar(exe, args, env) {
   });
 }
 
+const rota = (n, f) => ipcMain.handle(n, async (_e, ...a) => {
+  try { return { ok: true, valor: await f(...a) }; }
+  catch (e) { registrar(n, e); return { ok: false, erro: e.message }; }
+});
+
 /* ---------- Programas e ícones ---------- */
 const LIXO = /desinstal|uninstall|readme|leia-me|release notes|\bhelp\b|\bajuda\b|manual|documentation|website/i;
 async function listarApps() {
@@ -110,43 +115,66 @@ async function iconesDe(itens) {
   if (falta.length) await sistema.extrairIcones(falta).catch(e => registrar('icones', e));
   return itens.map(i => lerImagem(nomeIcone(i.alvo)));
 }
-// Pega o maior ícone que o próprio site oferece; se não achar, usa o serviço de ícones do Google.
-async function iconeSite(url) {
+// Logos oficiais, em alta resolução, publicados pelas próprias empresas na App Store.
+const LOJA = {
+  'globoplay.globo.com': [536321738, /globoplay/i], 'hbomax.com': [1666653815, /hbo|max/i], 'play.hbomax.com': [1666653815, /hbo|max/i],
+  'netflix.com': [363590051, /netflix/i], 'primevideo.com': [545519333, /prime/i], 'open.spotify.com': [324684580, /spotify/i],
+  'youtube.com': [544007664, /youtube/i], 'music.youtube.com': [1017492454, /youtube/i], 'disneyplus.com': [1446075923, /disney/i], 'twitch.tv': [460177396, /twitch/i]
+};
+const pegar = (x, ms = 7000) => net.fetch(x, { signal: AbortSignal.timeout(ms) });
+const buscando = new Map();
+function iconeSite(url) {
   const u = new URL(url), canal = /(^|\.)youtube\.com$/.test(u.hostname) && /^\/(@[^/]+|(?:channel|c|user)\/[^/]+)/.exec(u.pathname)?.[0];
-  const arq = nomeIcone('site:' + u.hostname + (canal || ''));
-  if (fs.existsSync(arq)) return lerImagem(arq);
-  const pegar = (x, ms = 7000) => net.fetch(x, { signal: AbortSignal.timeout(ms) });
-  const candidatos = [];
-  if (canal) { // canal do YouTube: usa a foto do canal, não o logo do YouTube
+  const arq = nomeIcone('logo:' + u.hostname + (canal || ''));
+  const salvo = lerImagem(arq);
+  // Guarda por 30 dias, porque as empresas trocam o logo. Sem internet, continua com o que tem.
+  if (salvo && Date.now() - fs.statSync(arq).mtimeMs < 30 * 864e5) return Promise.resolve(salvo);
+  if (!buscando.has(arq)) buscando.set(arq, baixarLogo(u, canal, arq).then(ok => ok ? lerImagem(arq) : salvo).finally(() => buscando.delete(arq)));
+  return buscando.get(arq);
+}
+async function baixarLogo(u, canal, arq) {
+  const candidatos = [], host = u.hostname.replace(/^www\./, '');
+  if (canal) { // canal do YouTube: a foto do canal, não o logo do YouTube
     try {
       const html = await (await pegar(u.origin + canal)).text(), foto = /<meta property="og:image" content="(https:[^"]+)"/.exec(html)?.[1];
       if (foto) candidatos.push({ url: foto.replaceAll('&amp;', '&'), t: 900 });
     } catch (e) { registrar('foto do canal', e); }
-  } else
-  try {
-    const r = await pegar(u.origin), html = (await r.text()).slice(0, 400000);
+  } else if (LOJA[host]) {
+    try {
+      const [id, confere] = LOJA[host], a = (await (await pegar(`https://itunes.apple.com/lookup?id=${id}&country=br`)).json()).results?.[0];
+      if (a && confere.test(a.trackName) && /^https:/.test(a.artworkUrl512 || '')) candidatos.push({ url: a.artworkUrl512, t: 1000 });
+    } catch (e) { registrar('logo oficial ' + host, e); }
+  }
+  const oficial = candidatos.length > 0;
+  if (!oficial && !canal) try {
+    const r = await pegar(u.origin), html = (await r.text()).slice(0, 400000), base = r.url || u.origin;
+    const junta = (href, t) => { const x = new URL(href.trim().replaceAll('&amp;', '&'), base); if (/^https?:$/.test(x.protocol)) candidatos.push({ url: x.href, t }); };
     for (const [tag] of html.matchAll(/<link\b[^>]*>/gi)) {
       const at = n => new RegExp(`\\b${n}\\s*=\\s*["']?([^"'>]+)`, 'i').exec(tag)?.[1];
       const rel = at('rel') || '', href = at('href');
-      if (!href || !/icon/i.test(rel) || /mask-icon/i.test(rel)) continue;
-      const abs = new URL(href.trim().replaceAll('&amp;', '&'), r.url || u.origin);
-      if (!/^https?:$/.test(abs.protocol)) continue;
-      candidatos.push({ url: abs.href, t: /apple/i.test(rel) ? 180 : /\.svg/i.test(abs.pathname) ? 170 : parseInt(at('sizes')) || 16 });
+      if (!href) continue;
+      if (/manifest/i.test(rel)) {
+        try { const man = new URL(href, base); for (const k of (await (await pegar(man.href)).json()).icons || []) if (!/monochrome/.test(k.purpose || '')) junta(new URL(k.src, man).href, Math.min(parseInt(k.sizes) || 0, 512)); } catch { /* sem manifesto */ }
+      } else if (/icon/i.test(rel) && !/mask-icon/i.test(rel)) junta(href, /apple/i.test(rel) ? 180 : /\.svg/i.test(href) ? 170 : parseInt(at('sizes')) || 16);
     }
   } catch (e) { registrar('icone do site', e); }
   candidatos.sort((a, b) => b.t - a.t);
-  const lista = candidatos.filter(c => c.t >= 96).slice(0, 3).map(c => c.url)
-    .concat(`https://www.google.com/s2/favicons?sz=256&domain=${encodeURIComponent(u.hostname)}`);
+  const lista = candidatos.filter(c => c.t >= 64).slice(0, 4).map(c => c.url).concat(`https://www.google.com/s2/favicons?sz=256&domain=${encodeURIComponent(u.hostname)}`);
+  let melhor = null, tam = 0;
   for (const c of lista) {
     try {
       const r = await pegar(c);
       if (!r.ok || !/^image\//.test(r.headers.get('content-type') || '')) continue;
-      fs.mkdirSync(dirIcones, { recursive: true });
-      fs.writeFileSync(arq, Buffer.from(await r.arrayBuffer()));
-      return lerImagem(arq);
+      const b = Buffer.from(await r.arrayBuffer()), svg = /svg/.test(r.headers.get('content-type')), t = svg ? 512 : nativeImage.createFromBuffer(b).getSize().width || 32;
+      if (t > tam) { melhor = b; tam = t; }
+      if (tam >= 128) break; // já está nítido
     } catch (e) { registrar('icone ' + u.hostname, e); }
   }
-  return null;
+  if (!melhor) return false;
+  fs.mkdirSync(dirIcones, { recursive: true }); fs.writeFileSync(arq, melhor);
+  // Não deu para pegar o logo oficial agora: usa este e tenta o oficial de novo amanhã.
+  if ((LOJA[host] || canal) && !oficial) { const d = new Date(Date.now() - 29 * 864e5); fs.utimesSync(arq, d, d); }
+  return true;
 }
 
 /* ---------- Abrir ---------- */
@@ -225,6 +253,7 @@ async function receber(m) {
     if (lugar === 'site') return site.texto(t, true);
     return;
   }
+  if (typeof m.abrir === 'string') return abrirPeloCelular(m.abrir);
   if (typeof m.k !== 'string') return;
   if (m.k === 'inicio') { voltarAoLauncher(); return navegar('celular'); }
   if (lugar === 'site' && SITE.includes(m.k)) return site.comando(m.k);
@@ -238,10 +267,23 @@ async function receber(m) {
 // Onde a pessoa está: 'launcher', 'site' (dentro do launcher), 'navegador' (site em outro navegador) ou 'programa'.
 // Não depende de qual janela está na frente, para o controle continuar valendo se outra janela roubar o foco.
 const irPara = l => { lugar = l; contarLugar(); };
+let catalogo = [];
+const mandarProgramas = () => celular.avisar({ programas: catalogo });
+rota('catalogo', l => { catalogo = l.slice(0, 60).map(p => ({ uid: String(p.uid), nome: String(p.nome).slice(0, 40), img: typeof p.img === 'string' && p.img.length < 40000 ? p.img : null })); mandarProgramas(); });
+let abertoEm = 0;
+async function abrirPeloCelular(uid) {
+  const item = config.itens.find(i => i.uid === uid); // só o que já está na tela inicial
+  if (!item || Date.now() - abertoEm < 1500) return;
+  abertoEm = Date.now();
+  if (site.aberto() || siteAberto) fecharSite();
+  navegar('celular');
+  try { await abrir(item); navegar(item.tipo !== 'site' ? 'abriu-programa' : item.navegador === 'interno' ? 'abriu-interno' : 'abriu-externo'); }
+  catch (e) { registrar('abrir pelo celular', e); celular.avisar({ aviso: `${item.nome} não abriu.` }); }
+}
 const contarLugar = () => celular.avisar({ lugar, senha: lugar === 'site' && senhaNoSite, shorts: lugar === 'site' && shortsNoSite, video: lugar === 'site' && !!videoNoSite.video, pular: lugar === 'site' && !!videoNoSite.pular, simples: modoAtual === 'simples' });
 async function ligarCelular() {
   await celular.ligar({ raiz: path.join(__dirname, 'src'), segredo: config.chave, receber,
-    mudou: () => { win?.webContents.send('celulares', celular.conectados()); contarLugar(); } });
+    mudou: () => { win?.webContents.send('celulares', celular.conectados()); contarLugar(); mandarProgramas(); } });
   injetor.ligar(pasta);
 }
 
@@ -271,10 +313,7 @@ function iniciarJunto(liga) {
   if (WIN) app.setLoginItemSettings({ openAtLogin: liga, path: process.execPath, args: ['--inicio'], name: 'MinhaTVBox' });
   else sistema.iniciarJunto(liga, executavel() + ' --inicio');
 }
-const rota = (n, f) => ipcMain.handle(n, async (_e, ...a) => {
-  try { return { ok: true, valor: await f(...a) }; }
-  catch (e) { registrar(n, e); return { ok: false, erro: e.message }; }
-});
+
 rota('estado', () => ({
   config: { ...config, chave: undefined }, modo: modoAtual, atalhoOk, windows: WIN,
   navegadores: sistema.navegadores().map(({ id, nome }) => ({ id, nome })),
@@ -297,7 +336,7 @@ rota('sugerir', async () => {
 // O mouse passou pelo launcher: ele está à vista, então o controle volta a valer aqui.
 rota('aqui', () => { if (lugar !== 'launcher' && !site.aberto()) irPara('launcher'); });
 rota('salvarOpcao', (chave, valor) => {
-  if (!['sons', 'iniciarComSistema', 'tela', 'dicas', 'mouseJoystick', 'modo', 'wifi'].includes(chave)) throw new Error('Opção desconhecida');
+  if (!['sons', 'iniciarComSistema', 'tela', 'dicas', 'mouseJoystick', 'modo', 'wifi', 'descanso'].includes(chave)) throw new Error('Opção desconhecida');
   if (chave === 'modo' && !MODOS.includes(valor)) throw new Error('Modo desconhecido');
   if (chave === 'iniciarComSistema') iniciarJunto(valor);
   config[chave] = valor; salvar();
@@ -305,7 +344,7 @@ rota('salvarOpcao', (chave, valor) => {
 });
 rota('listarApps', atualizar => { if (atualizar) cacheApps = null; return listarApps(); });
 rota('iconesApps', ids => iconesDe(ids.map(alvo => ({ tipo: 'app', alvo }))));
-rota('iconeItem', async i => i.icone ? lerImagem(i.icone) : i.tipo === 'site' ? iconeSite(i.alvo) : (await iconesDe([i]))[0]);
+rota('iconeItem', async i => i.icone && lerImagem(i.icone) ? lerImagem(i.icone) : i.tipo === 'site' ? iconeSite(i.alvo) : (await iconesDe([i]))[0]);
 rota('abrir', abrir);
 rota('escolherArquivo', async () => {
   const r = await dialog.showOpenDialog(win, { title: 'Escolha o programa ou atalho', properties: ['openFile', 'noResolveAliases'], filters: sistema.filtroArquivo });
@@ -350,6 +389,55 @@ rota('joystick', async e => {
 });
 rota('navSite', k => { if (!site.emFoco()) return false; if (SITE.includes(k)) site.comando(k); return true; });
 rota('usandoCelular', () => Date.now() - ultimoCelular < 1200);
+// Sai das contas de todos os sites abertos por aqui. Não mexe nos navegadores do dia a dia.
+rota('esquecerContas', async () => {
+  fecharSite();
+  const s = session.fromPartition('persist:sites');
+  await s.clearStorageData(); await s.clearCache();
+  await new Promise(r => setTimeout(r, 1500));
+  for (const n of sistema.navegadores()) fs.rmSync(n.perfil, { recursive: true, force: true, maxRetries: 5, retryDelay: 400 });
+});
+const COPIA = [{ name: 'Configuração do Minha TV Box', extensions: ['json'] }];
+rota('exportar', async destino => {
+  const r = destino && process.env.TVBOX_DATA ? { filePath: destino } : await dialog.showSaveDialog(win, { title: 'Salvar configuração', defaultPath: 'Minha TV Box - configuracao.json', filters: COPIA });
+  if (r.canceled || !r.filePath) return null;
+  const itens = config.itens.map(({ uid, icone, ...i }) => ({ ...i, imagem: icone ? lerImagem(icone) : null }));
+  const { modo, wifi, sons, dicas, mouseJoystick, descanso } = config;
+  fs.writeFileSync(r.filePath, JSON.stringify({ tipo: 'minha-tv-box', versao: 1, opcoes: { modo, wifi, sons, dicas, mouseJoystick, descanso }, itens }, null, 1));
+  return itens.length;
+});
+rota('importar', async origem => {
+  const r = origem && process.env.TVBOX_DATA ? { filePaths: [origem] } : await dialog.showOpenDialog(win, { title: 'Usar uma configuração salva', properties: ['openFile'], filters: COPIA });
+  if (r.canceled || !r.filePaths?.[0]) return null;
+  if (fs.statSync(r.filePaths[0]).size > 30e6) throw new Error('Arquivo grande demais');
+  const d = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
+  if (d?.tipo !== 'minha-tv-box' || !Array.isArray(d.itens)) throw new Error('Este arquivo não é uma configuração do Minha TV Box');
+  const apps = await listarApps(), itens = [], fora = [], navs = ['interno', 'padrao', ...sistema.navegadores().map(n => n.id)];
+  for (const i of d.itens.slice(0, 200)) {
+    const nome = String(i?.nome || '').slice(0, 40), novo = { uid: crypto.randomUUID(), tipo: i?.tipo, nome, icone: null };
+    if (!nome) continue;
+    if (i.tipo === 'site') {
+      let u; try { u = new URL(i.alvo); } catch { continue; }
+      if (!/^https?:$/.test(u.protocol)) continue;
+      Object.assign(novo, { alvo: u.href, navegador: navs.includes(i.navegador) ? i.navegador : 'padrao', cheia: !!i.cheia });
+    } else { // programa: precisa existir neste computador
+      const a = apps.find(x => x.id === i.alvo) || apps.find(x => x.nome.toLowerCase() === nome.toLowerCase());
+      if (a) Object.assign(novo, { tipo: 'app', alvo: a.id });
+      else if (i.tipo === 'arquivo' && typeof i.alvo === 'string' && fs.existsSync(i.alvo)) novo.alvo = i.alvo;
+      else { fora.push(nome); continue; }
+    }
+    const img = /^data:image\/[\w+.-]+;base64,(.+)$/.exec(i.imagem || '');
+    if (img) { fs.mkdirSync(dirIcones, { recursive: true }); novo.icone = path.join(dirIcones, 'img-' + crypto.randomUUID()); fs.writeFileSync(novo.icone, Buffer.from(img[1], 'base64')); }
+    itens.push(novo);
+  }
+  config.itens = itens; config.padroes = 1;
+  const o = d.opcoes || {};
+  if (MODOS.includes(o.modo)) config.modo = o.modo;
+  if (typeof o.wifi === 'string') config.wifi = o.wifi.slice(0, 32);
+  for (const k of ['sons', 'mouseJoystick', 'descanso']) if (typeof o[k] === 'boolean') config[k] = o[k];
+  salvar();
+  return { config: { ...config, chave: undefined }, fora };
+});
 rota('energia', acao => {
   if (acao === 'fechar') { fecharSite(); return app.quit(); }
   if (acao === 'minimizar') return win.minimize();

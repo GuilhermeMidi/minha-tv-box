@@ -40,6 +40,7 @@ function conectar() {
       $('[data-k=play]').disabled = lugar === 'launcher';
       for (const b of document.querySelectorAll('#disco button, [data-k=voltar]')) b.disabled = lugar === 'navegador';
     }
+    if (Array.isArray(m.programas)) listarProgramas(m.programas);
     for (const c of ['shorts', 'video']) if (c in m) document.querySelectorAll(`[data-se=${c}]`).forEach(e => { e.hidden = !m[c]; });
     if ('shorts' in m) $('[data-k=play]').parentElement.hidden = m.shorts; // nos Shorts, OK já pausa
     if ('pular' in m) $('#pular').hidden = !m.pular;
@@ -53,6 +54,24 @@ function conectar() {
   };
 }
 addEventListener('visibilitychange', () => { if (!document.hidden && !recusado) conectar(); });
+
+/* Aba Programas: tocar no logo já abre na TV. */
+function aba(p) {
+  $('#programas').hidden = !p; $('#setas').hidden = $('#botoes').hidden = p;
+  $('#aProgramas').setAttribute('aria-selected', p); $('#aSetas').setAttribute('aria-selected', !p);
+}
+$('#aSetas').onclick = () => aba(false); $('#aProgramas').onclick = () => aba(true);
+function listarProgramas(l) {
+  $('#programas').replaceChildren(...l.map(p => {
+    const b = document.createElement('button'), n = document.createElement('span');
+    n.textContent = p.nome;
+    if (p.img && p.img.startsWith('data:image/')) { const i = document.createElement('img'); i.src = p.img; i.alt = ''; b.append(i); }
+    else { const i = document.createElement('i'); i.textContent = p.nome[0]?.toUpperCase() || '?'; b.append(i); }
+    b.append(n);
+    b.onclick = () => { vibrar(20); enviar({ abrir: p.uid }); estado(`Abrindo ${p.nome}…`); aba(false); };
+    return b;
+  }));
+}
 
 // Botões: respondem no toque; setas, volume e apagar repetem enquanto segurados.
 for (const b of document.querySelectorAll('[data-k]')) {
