@@ -135,11 +135,12 @@ const gravar = () => chamar('salvarItens', config.itens).catch(() => avisar('Nã
 async function abrir(item) {
   if (Date.now() - abrindo < 1500) return; // evita abrir duas vezes no toque duplo
   abrindo = Date.now(); som(660, .12); avisar(`Abrindo ${item.nome}…`);
-  try { await chamar('abrir', item); siteAberto = item.tipo === 'site'; }
+  try { await chamar('abrir', item); siteAberto = item.tipo !== 'site' ? false : item.navegador === 'interno' ? 'interno' : 'externo'; }
   catch { avisar(`${item.nome} não abriu. ${item.tipo === 'site' ? 'Confira o link e o navegador em Editar bloco.' : 'Ele pode ter sido desinstalado ou mudado de lugar.'}`); }
 }
 function descricao(item) {
   if (item.tipo !== 'site') return 'Programa deste computador';
+  if (item.navegador === 'interno') return new URL(item.alvo).hostname.replace(/^www\./, '');
   const n = estado.navegadores.find(x => x.id === item.navegador)?.nome || (item.cheia ? estado.navegadores[0]?.nome : 'navegador padrão') || 'navegador padrão';
   return `${new URL(item.alvo).hostname.replace(/^www\./, '')}, no ${n}${item.cheia ? ' em tela cheia' : ''}`;
 }
@@ -225,16 +226,19 @@ function incluir(dados) {
 }
 
 /* Atalho de site: nome, link e navegador escolhidos pela pessoa. */
-const SITES = [['YouTube', 'https://www.youtube.com/'], ['Google', 'https://www.google.com/'], ['Netflix', 'https://www.netflix.com/'], ['Prime Video', 'https://www.primevideo.com/'], ['Disney+', 'https://www.disneyplus.com/'], ['Globoplay', 'https://globoplay.globo.com/'], ['Twitch', 'https://www.twitch.tv/'], ['YouTube Music', 'https://music.youtube.com/']];
+const SITES = [['YouTube', 'https://www.youtube.com/'], ['Google', 'https://www.google.com/'], ['Netflix', 'https://www.netflix.com/', 1], ['Prime Video', 'https://www.primevideo.com/', 1], ['Disney+', 'https://www.disneyplus.com/', 1], ['Globoplay', 'https://globoplay.globo.com/', 1], ['Twitch', 'https://www.twitch.tv/'], ['YouTube Music', 'https://music.youtube.com/']];
 function telaSite(item) {
   const nome = el('input', { className: 'f campo', value: item?.nome || '', placeholder: 'Ex.: YouTube', maxLength: 40, spellcheck: false });
   const link = el('input', { className: 'f campo', value: item?.alvo || '', placeholder: 'Ex.: youtube.com', spellcheck: false });
-  const navs = [{ id: 'padrao', nome: 'Padrão do sistema' }, ...estado.navegadores];
-  let nav = Math.max(0, navs.findIndex(n => n.id === item?.navegador)), cheia = item ? !!item.cheia : estado.modo === 'simples';
+  const navs = [{ id: 'interno', nome: 'No próprio launcher' }, { id: 'padrao', nome: 'Padrão do sistema' }, ...estado.navegadores];
+  let nav = Math.max(0, navs.findIndex(n => n.id === item?.navegador)), cheia = !!item?.cheia;
   const troca = (l, t) => { l.querySelector('em').textContent = t; };
-  const lNav = linha('Abrir no navegador', () => { nav = (nav + 1) % navs.length; troca(lNav, navs[nav].nome); }, { valor: navs[nav].nome });
+  const lNav = linha('Abrir o site', () => { nav = (nav + 1) % navs.length; troca(lNav, navs[nav].nome); explicar(); }, { valor: navs[nav].nome });
   const modo = () => cheia ? 'Tela cheia' : 'Janela normal';
-  const ajuda = el('p'), explicar = () => { ajuda.textContent = cheia ? 'Abre só o site, sem abas. Você entra na sua conta uma vez, porque ele guarda o login separado.' : 'Abre no seu navegador do dia a dia, já com suas contas e senhas.'; };
+  const ajuda = el('p'), explicar = () => {
+    const interno = navs[nav].id === 'interno'; lModo.hidden = interno;
+    ajuda.textContent = interno ? 'Setas, OK, voltar, texto e voz do celular funcionam no site.' : 'O celular só muda o volume, pausa e volta para o início. ' + (cheia ? 'Abre só o site, sem abas, com login separado.' : 'Abre com suas contas e senhas de sempre.');
+  };
   const lModo = linha('Modo', () => { cheia = !cheia; troca(lModo, modo()); explicar(); }, { valor: modo() });
   explicar();
   const salvarSite = () => {
@@ -246,7 +250,8 @@ function telaSite(item) {
     Object.assign(item, dados); gravar(); fecharPaineis(true, item.uid); avisar(`${item.nome} atualizado.`);
   };
   for (const [c, prox] of [[nome, () => link.focus()], [link, salvarSite]]) c.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); prox(); } };
-  const prontos = item ? null : linha('Usar um site pronto', () => painel('Sites prontos', lista(...SITES.map(([n, u]) => linha(n, () => { voltar(); nome.value = n; link.value = u; salvo.focus(); }, { letra: true })))));
+  const prontos = item ? null : linha('Usar um site pronto', () => painel('Sites prontos', lista(...SITES.map(([n, u, soNavegador]) => linha(n, () => { voltar(); nome.value = n; link.value = u; // filmes protegidos só tocam no navegador
+    nav = soNavegador ? Math.min(2, navs.length - 1) : 0; cheia = !!soNavegador; troca(lNav, navs[nav].nome); troca(lModo, modo()); explicar(); salvo.focus(); }, { letra: true })))));
   const salvo = linha(item ? 'Salvar mudanças' : 'Adicionar à tela inicial', salvarSite);
   painel(item ? 'Editar site' : 'Adicionar site', el('label', { className: 'rotulo' }, 'Nome', nome), el('label', { className: 'rotulo' }, 'Link', link), lista(lNav, lModo, salvo, prontos), ajuda);
 }
@@ -384,7 +389,7 @@ async function telaCelular() {
     catch { corpo.replaceChildren(el('p', { textContent: 'Não consegui ligar o controle. Feche e abra o launcher e tente de novo.' })); return; }
     if (!i.ligado) {
       const b = linha('Ligar o controle pelo celular', () => mostrar('ligar'));
-      corpo.replaceChildren(el('p', { textContent: 'O celular vira controle remoto, mouse e teclado do computador. Não precisa instalar nada nele.' }), lista(b));
+      corpo.replaceChildren(el('p', { textContent: 'O celular vira controle remoto do launcher e dos sites abertos nele. Não precisa instalar nada.' }), lista(b));
       return b.focus();
     }
     const desl = linha('Desligar o controle', () => mostrar('desligar')), nova = linha('Desconectar todos os celulares', () => mostrar('trocar').then(() => avisar('Pronto. Leia o novo código para conectar.')), { perigo: true });
@@ -392,10 +397,10 @@ async function telaCelular() {
       el('div', { className: 'qr' }, el('img', { src: i.qr, alt: 'Código para conectar o celular' }), el('ol', {},
         el('li', {}, 'Ligue o celular no ', el('strong', { textContent: 'mesmo Wi-Fi' }), ' (ou rede) deste computador.'),
         el('li', {}, 'Aponte a ', el('strong', { textContent: 'câmera' }), ' para o código e abra o link.'),
-        el('li', {}, 'Use a aba ', el('strong', { textContent: 'Setas' }), ' aqui e a aba ', el('strong', { textContent: 'Mouse' }), ' nos sites e programas.'))),
+        el('li', {}, 'Use as setas e o ', el('strong', { textContent: 'OK' }), ' para escolher. ', el('strong', { textContent: 'Início' }), ' volta para cá.'))),
       el('p', { id: 'qtd', textContent: textoQtd(i.conectados) })] : [el('p', { textContent: 'Este computador está sem rede. Conecte no Wi-Fi ou no cabo e abra esta tela de novo.' })]),
       lista(desl, nova),
-      el('p', { textContent: (estado.windows ? 'Se o Windows perguntar, permita o acesso em redes privadas. ' : '') + 'Quem tiver o código controla o computador: use só no Wi-Fi de casa.' }));
+      el('p', { textContent: (estado.windows ? 'Se o Windows perguntar, permita o acesso em redes privadas. ' : '') + 'Quem tiver o código controla só o launcher, os sites abertos nele e o volume.' }));
     desl.focus();
   };
   await mostrar();
@@ -524,6 +529,11 @@ function lerControles() {
     if (novo('ok')) { usar('joystick'); escolher(); }
     if (novo('voltar')) { usar('joystick'); voltar(); }
     if (novo('editar')) { usar('joystick'); editar(); }
+  } else if (siteAberto === 'interno' && !combo) {
+    let k = null;
+    for (const [b1, t] of [['ArrowUp', 'cima'], ['ArrowDown', 'baixo'], ['ArrowLeft', 'esquerda'], ['ArrowRight', 'direita']]) if (novo(b1) || (b[b1] && agora > repete[b1])) { repete[b1] = agora + (novo(b1) ? 380 : 160); k = t; }
+    if (novo('ok')) k = 'ok'; if (novo('voltar')) k = 'voltar'; if (novo('editar')) k = 'telacheia'; if (novo('enter')) k = 'play';
+    if (k) chamar('navSite', k).catch(() => {});
   } else if (siteAberto && !combo) {
     // Só vale para sites abertos por aqui: dentro de um jogo o joystick continua sendo do jogo.
     const m = {};

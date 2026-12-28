@@ -83,7 +83,7 @@ Section
   CreateShortCut "$SMPROGRAMS\${NOME}.lnk" "$INSTDIR\${NOME}.exe"
   WriteRegStr HKCU "${INICIO}" "MinhaTVBox" '"$INSTDIR\${NOME}.exe" --inicio'
   WriteRegStr HKCU "${CHAVE}" DisplayName "${NOME}"
-  WriteRegStr HKCU "${CHAVE}" DisplayVersion "2.1.0"
+  WriteRegStr HKCU "${CHAVE}" DisplayVersion "2.2.0"
   WriteRegStr HKCU "${CHAVE}" DisplayIcon "$INSTDIR\${NOME}.exe"
   WriteRegStr HKCU "${CHAVE}" UninstallString '"$INSTDIR\Desinstalar.exe"'
 SectionEnd

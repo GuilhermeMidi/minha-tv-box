@@ -5,6 +5,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const injetor = require('./sistema/injetor');
 const celular = require('./sistema/celular');
+const site = require('./sistema/site');
 
 // Mantém a leitura do joystick viva mesmo com outro app cobrindo a tela.
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWindowOcclusion');
@@ -23,9 +24,9 @@ const sistema = require(WIN ? './sistema/windows' : './sistema/linux')({ pasta, 
 let win, config, cacheApps = null, siteAberto = null, noSite = false, abriuAlgo = false, modoAtual = null, atalhoOk = false, ultimoCelular = 0;
 
 const PADRAO = {
-  versao: 3, sons: true, iniciarComSistema: true, modo: null, wifi: '', tela: null, dicas: 'auto', mouseJoystick: true,
+  versao: 4, sons: true, iniciarComSistema: true, modo: null, wifi: '', tela: null, dicas: 'auto', mouseJoystick: true,
   celular: false, chave: '', sugeridos: false,
-  itens: [{ uid: 'youtube', tipo: 'site', nome: 'YouTube', alvo: 'https://www.youtube.com/', navegador: 'padrao', cheia: false }]
+  itens: [{ uid: 'youtube', tipo: 'site', nome: 'YouTube', alvo: 'https://www.youtube.com/', navegador: 'interno', cheia: false }]
 };
 const MODOS = ['padrao', 'simples'];
 function registrar(onde, e) {
@@ -46,7 +47,9 @@ function carregar() {
     config.sugeridos = false;
   }
   if (lido.versao && lido.versao < 3) config.iniciarComSistema = true;
-  config.versao = 3;
+  // O YouTube passa a abrir dentro do launcher, onde o celular consegue controlar.
+  if (lido.versao && lido.versao < 4) for (const i of config.itens) if (i.tipo === 'site' && i.navegador === 'padrao' && !i.cheia && /^https:\/\/(www\.)?youtube\.com\//.test(i.alvo)) i.navegador = 'interno';
+  config.versao = 4;
   // O instalador do Windows grava aqui o modo escolhido; vale uma vez por instalação.
   const escolha = path.join(path.dirname(process.execPath), 'modo.txt');
   if (WIN && fs.existsSync(escolha)) {
@@ -130,12 +133,20 @@ async function iconeSite(url) {
 
 /* ---------- Abrir ---------- */
 function fecharSite() {
+  site.fechar();
   noSite = false;
   if (siteAberto) { sistema.fechar(siteAberto.pid); siteAberto = null; }
 }
 async function abrirSite(item) {
   const url = new URL(item.alvo);
   if (!/^https?:$/.test(url.protocol)) throw new Error('Endereço inválido');
+  if (item.navegador === 'interno') {
+    site.abrir(url.href, {
+      limites: telaEscolhida().bounds, icone: path.join(__dirname, 'build', 'icon.png'), aoFocar: () => setTimeout(contarLugar, 60),
+      aoFechar: () => { if (win && !site.aberto()) { win.show(); win.focus(); } }, aoDigitar: () => celular.avisar({ digitar: true })
+    });
+    return;
+  }
   const todos = sistema.navegadores(), env = sistema.ambiente?.();
   if (item.cheia) {
     const n = todos.find(x => x.id === item.navegador) || todos[0];
@@ -172,32 +183,27 @@ function voltarAoLauncher() {
 /* ---------- Controle pelo celular ---------- */
 const num = (v, max) => Math.max(-max, Math.min(max, Math.round(Number(v) || 0)));
 const LAUNCHER = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'editar'];
+const SITE = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'play', 'telacheia'];
+const SISTEMA = ['volmais', 'volmenos', 'mudo', 'play']; // únicas teclas que o celular manda para fora do launcher
 const navegar = c => win?.webContents.send('comando', c);
+// Por segurança, o celular só mexe na tela do launcher e nos sites abertos dentro dele.
+// Não há mouse nem digitação no resto do computador, mesmo para quem tem o QR Code.
 async function receber(m) {
   ultimoCelular = Date.now();
-  if (Array.isArray(m.m)) { if (await injetor.ligar(pasta)) injetor.mover(num(m.m[0], 400), num(m.m[1], 400)); else semMouse(); return; }
-  if (m.r !== undefined) { if (await injetor.ligar(pasta)) injetor.rolar(num(m.r, 1200)); return; }
-  if (m.c === 'l' || m.c === 'r') { if (await injetor.ligar(pasta)) injetor.clicar(m.c); else semMouse(); return; }
-  if (m.b === 0 || m.b === 1) { if (await injetor.ligar(pasta)) injetor.botao('l', m.b); return; }
   if (typeof m.t === 'string') {
-    const t = m.t.slice(0, 2000).replace(/[\r\n]+/g, ' ');
+    const t = m.t.slice(0, 500).replace(/[\r\n]+/g, ' ');
+    if (site.emFoco()) return site.texto(t, true);
     if (win?.isFocused()) { navegar('celular'); return win.webContents.insertText(t); }
-    if (await injetor.ligar(pasta)) injetor.texto(t); else semMouse();
     return;
   }
   if (typeof m.k !== 'string') return;
   if (m.k === 'inicio') { voltarAoLauncher(); return navegar('celular'); }
+  if (site.emFoco() && SITE.includes(m.k)) return site.comando(m.k);
+  if (site.emFoco() && m.k === 'apagar') return site.apagar();
   if (win?.isFocused() && LAUNCHER.includes(m.k)) return navegar(m.k);
-  if (win?.isFocused() && m.k === 'esc') return navegar('voltar');
-  if (win?.isFocused() && m.k === 'enter') return navegar('ok');
-  if (!injetor.conhece(m.k)) return;
-  if (await injetor.ligar(pasta)) injetor.tecla(m.k); else semMouse();
+  if (SISTEMA.includes(m.k) && await injetor.ligar(pasta)) injetor.tecla(m.k);
 }
-function semMouse() {
-  registrar('mouse', injetor.erro);
-  celular.avisar({ aviso: WIN ? 'O Windows não liberou o mouse para o controle.' : 'O sistema ainda não liberou o mouse. Reinicie o computador uma vez depois de instalar.' });
-}
-const contarLugar = () => celular.avisar({ launcher: !!win?.isFocused(), simples: modoAtual === 'simples' });
+const contarLugar = () => celular.avisar({ lugar: win?.isFocused() ? 'launcher' : site.emFoco() ? 'site' : 'programa', simples: modoAtual === 'simples' });
 async function ligarCelular() {
   await celular.ligar({ raiz: path.join(__dirname, 'src'), segredo: config.chave, receber,
     mudou: () => { win?.webContents.send('celulares', celular.conectados()); contarLugar(); } });
@@ -221,7 +227,7 @@ function criarJanela() {
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.on('app-command', (e, c) => { if (c === 'browser-backward') win.webContents.send('comando', 'voltar-tv'); });
   win.on('focus', () => { noSite = false; contarLugar(); });
-  win.on('blur', contarLugar);
+  win.on('blur', () => setTimeout(contarLugar, 60));
   win.on('closed', () => { win = null; });
 }
 const executavel = () => process.env.TVBOX_EXEC || (WIN ? process.execPath : '/usr/bin/minha-tv-box');
@@ -299,6 +305,7 @@ rota('joystick', async e => {
   if (['voltar', 'telacheia', 'cima', 'baixo', 'esquerda', 'direita', 'enter'].includes(e.k)) injetor.tecla(e.k);
   return true;
 });
+rota('navSite', k => { if (!site.emFoco()) return false; if (SITE.includes(k)) site.comando(k); return true; });
 rota('usandoCelular', () => Date.now() - ultimoCelular < 1200);
 rota('energia', acao => {
   if (acao === 'fechar') { fecharSite(); return app.quit(); }

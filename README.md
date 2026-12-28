@@ -47,8 +47,12 @@ Os instaladores não ficam no repositório, porque o do Windows passa do limite 
 
 ## Segurança
 
-Quem lê o QR Code controla o mouse e o teclado do computador. A conexão é HTTP, sem criptografia: use só em rede de confiança. No modo Simples, o código muda a cada abertura.
+O celular só manda setas, OK, voltar, texto, play e volume. Setas e texto só chegam à tela do launcher e aos sites abertos dentro dele; não há mouse nem digitação no resto do computador. Quem lê o QR Code tem esse mesmo controle, incluindo abrir os programas da tela inicial e usar contas que estiverem abertas nesses sites.
+
+A conexão é HTTP, sem criptografia: use só em rede de confiança. No modo Simples, o código muda a cada abertura.
+
+O launcher não altera o firewall. No Windows, o controle pelo celular só conecta se o firewall permitir o programa.
 
 ## Situação
 
-Versão 2.1. Testada em Ubuntu 24.04. A versão Windows, o mouse pelo celular e o joystick ainda precisam de teste em um computador real.
+Versão 2.2. Testada em Ubuntu 24.04. A versão Windows, os sites reais dentro do launcher e o joystick ainda precisam de teste em um computador real.
