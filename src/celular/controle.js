@@ -48,7 +48,7 @@ function conectar() {
     if (Array.isArray(m.botoes)) for (const f of document.querySelectorAll('[data-extras]')) { for (const b of f.children) b.hidden = !m.botoes.includes(b.dataset.k); f.hidden = [...f.children].every(b => b.hidden); }
     if ('pular' in m) $('#pular').hidden = !m.pular;
     if ('senha' in m) modoSenha(m.senha);
-    if (m.digitar) { $('#texto').focus(); estado('Escreva ou fale, e toque em Enviar'); }
+    if (m.digitar) { if (m.voz) ouvir(true); else $('#texto').focus(); estado('Escreva ou fale, e toque em Enviar'); }
   };
   ws.onclose = e => {
     vivo = false;
@@ -57,7 +57,7 @@ function conectar() {
     aba(false); $('#menu').hidden = $('#escrever').hidden = true;
     for (const b of document.querySelectorAll('#disco button, footer button')) b.disabled = true;
     // Launcher fechado ou minimizado: desconectado de propósito. Volta sozinho quando ele for aberto no computador.
-    if (despedida) { estado(despedida === 'minimizado' ? 'Launcher minimizado. O celular foi desconectado.' : 'Launcher fechado. O celular foi desconectado.'); tentar = setTimeout(conectar, 4000); return; }
+    if (despedida) { estado(despedida === 'minimizado' ? 'Launcher minimizado. O celular foi desconectado.' : despedida === 'bloqueado' ? 'O controle foi desligado no computador. Para voltar, leia o código novo na tela.' : 'Launcher fechado. O celular foi desconectado.'); tentar = setTimeout(conectar, 4000); return; }
     estado('Sem conexão. Confira se está no mesmo Wi-Fi e se o launcher está aberto.', true);
     tentar = setTimeout(conectar, 1500);
   };
@@ -113,6 +113,8 @@ const mostrar = v => { $('#texto').type = senha && !v ? 'password' : 'text'; $('
 // Quando o campo do site é de senha, o do celular também esconde o que é digitado.
 function modoSenha(v) {
   if (v !== senha) { senha = v; $('#texto').value = ''; }
+  // "off" só no campo de senha. Por precaução: pode ser um motivo de o teclado apagar o microfone (não confirmado).
+  if (v) $('#texto').setAttribute('autocomplete', 'off'); else $('#texto').removeAttribute('autocomplete');
   mostrar(false);
   $('#olho').hidden = !v; $('#falar').hidden = v;
   $('#texto').placeholder = v ? 'Senha' : 'Pesquisar'; $('#texto').setAttribute('aria-label', v ? 'Senha' : 'Pesquisar no site');
@@ -123,12 +125,21 @@ const mandar = () => {
   clearTimeout(pausa);
   const t = senha ? $('#texto').value : $('#texto').value.trim();
   if (t) { enviar({ t }); vibrar(20); }
-  $('#texto').value = ''; if (senha) mostrar(false); $('#texto').blur();
+  $('#texto').value = ''; if (senha) mostrar(false); $('#texto').blur(); calar();
 };
-$('#falar').addEventListener('click', () => { $('#texto').value = ''; $('#texto').focus(); falando = true; $('#voz').hidden = false; });
-$('#texto').addEventListener('input', () => { if ($('#texto').value) $('#voz').hidden = true; clearTimeout(pausa); if (falando && $('#texto').value.trim()) pausa = setTimeout(mandar, 2000); });
+// A TV vai para a barra de pesquisa na hora; aqui abre o teclado, para tocar no microfone dele.
+let semFala;
+function calar() { falando = false; clearTimeout(pausa); clearTimeout(semFala); $('#voz').hidden = $('#semMic').hidden = true; }
+function ouvir(naTela) {
+  calar(); $('#texto').value = ''; falando = true; $('#texto').focus(); $('#voz').hidden = false;
+  if (!naTela) enviar({ k: 'pesquisar' });
+  clearTimeout(semFala); semFala = setTimeout(() => { if (falando && !$('#texto').value && /android/i.test(navigator.userAgent)) $('#semMic').hidden = false; }, 7000);
+}
+$('#falar').addEventListener('click', () => ouvir(false));
+$('#texto').addEventListener('pointerdown', () => { if (!senha && document.activeElement !== $('#texto')) enviar({ k: 'pesquisar' }); });
+$('#texto').addEventListener('input', () => { if ($('#texto').value) $('#voz').hidden = $('#semMic').hidden = true; clearTimeout(pausa); if (falando && $('#texto').value.trim()) pausa = setTimeout(mandar, 2000); });
 $('#texto').addEventListener('focus', () => document.body.classList.add('digitando'));
-$('#texto').addEventListener('blur', () => { document.body.classList.remove('digitando'); setTimeout(() => { if (document.activeElement !== $('#texto')) { falando = false; clearTimeout(pausa); $('#voz').hidden = true; } }, 150); });
+$('#texto').addEventListener('blur', () => { document.body.classList.remove('digitando'); setTimeout(() => { if (document.activeElement !== $('#texto')) { calar(); } }, 150); });
 $('#escrever').addEventListener('submit', e => { e.preventDefault(); mandar(); });
 addEventListener('contextmenu', e => { if (!e.target.matches('input')) e.preventDefault(); });
 conectar();

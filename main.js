@@ -14,7 +14,7 @@ const comSite = () => site.aberto() || externo.aberto();
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWindowOcclusion');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 if (process.env.TVBOX_DATA && !app.isPackaged) app.setPath('userData', process.env.TVBOX_DATA);
-if (!app.requestSingleInstanceLock()) app.exit();
+if (!app.requestSingleInstanceLock() || process.argv.includes('--celular')) app.exit(); // o atalho do celular só fala com o launcher já aberto
 app.on('web-contents-created', (_e, c) => c.on('will-attach-webview', e => e.preventDefault()));
 
 const WIN = process.platform === 'win32';
@@ -27,7 +27,7 @@ const arqConfig = path.join(dados, 'config.json');
 const dirIcones = path.join(dados, 'icones');
 const sistema = require(WIN ? './sistema/windows' : './sistema/linux')({ pasta, dados, iniciar });
 
-let win, config, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', senhaNoSite = false, shortsNoSite = false, videoNoSite = {}, modoAtual = null, atalhoOk = false, ultimoCelular = 0;
+let win, config, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', senhaNoSite = false, shortsNoSite = false, videoNoSite = {}, modoAtual = null, atalhoOk = false, atalhoCelular = false, ultimoCelular = 0;
 
 const PADRAO = {
   versao: 7, sons: true, iniciarComSistema: true, modo: null, wifi: '', tela: null, dicas: 'auto', mouseJoystick: true, descanso: true,
@@ -224,7 +224,7 @@ async function abrirSite(item) {
   senhaNoSite = shortsNoSite = false; videoNoSite = {};
   const avisos = {
     aoVideo: v => { videoNoSite = { video: v?.video === true, pular: v?.pular === true, botoes: Array.isArray(v?.botoes) ? v.botoes.filter(b => SITE.includes(b)) : [] }; contarLugar(); },
-    aoShorts: v => { shortsNoSite = v; celular.avisar({ shorts: v }); }, aoSenha: v => { senhaNoSite = v; celular.avisar({ senha: v }); }, aoDigitar: () => celular.avisar({ digitar: true })
+    aoShorts: v => { shortsNoSite = v; celular.avisar({ shorts: v }); }, aoSenha: v => { senhaNoSite = v; celular.avisar({ senha: v }); }, aoDigitar: voz => celular.avisar({ digitar: true, voz }), aoPC: pcUsou
   };
   if (item.navegador === 'interno') {
     await externo.fechar();
@@ -317,12 +317,40 @@ function energia(acao) {
 /* ---------- Controle pelo celular ---------- */
 const num = (v, max) => Math.max(-max, Math.min(max, Math.round(Number(v) || 0)));
 const LAUNCHER = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar']; // adicionar, editar e desligar o PC: só no computador
-const SITE = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'play', 'telacheia', 'proximo', 'anterior', 'curtir', 'comentarios', 'pular', 'avancar10', 'voltar10', 'aleatorio', 'repetir', 'abertura', 'episodio', 'legendas', 'aovivo'];
+const SITE = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'play', 'telacheia', 'proximo', 'anterior', 'curtir', 'comentarios', 'pular', 'avancar10', 'voltar10', 'aleatorio', 'repetir', 'abertura', 'episodio', 'legendas', 'aovivo', 'pesquisar'];
 const SISTEMA = ['volmais', 'volmenos', 'mudo']; // únicas teclas que o celular manda para fora do launcher
 const navegar = c => win?.webContents.send('comando', c);
 // Por segurança, o celular só mexe na tela do launcher e nos sites abertos dentro dele.
 // Não há mouse nem digitação no resto do computador, mesmo para quem tem o QR Code.
+// Quem está no computador manda mais: enquanto alguém usa teclado, mouse ou joystick, o celular espera.
+const VEZ_DO_PC = 5000;
+let pcAte = 0, pcAvisado = 0, pcTimer = null, bloqueado = false;
+const pcUsou = () => { pcAte = Date.now() + VEZ_DO_PC; };
+function esperarPC() {
+  if (Date.now() >= pcAte) return false;
+  if (Date.now() - pcAvisado > 1500) { pcAvisado = Date.now(); celular.avisar({ aviso: 'Alguém está usando o computador. Espere alguns segundos.' }); }
+  if (!pcTimer) {
+    const ver = () => { const falta = pcAte - Date.now(); if (falta > 0) pcTimer = setTimeout(ver, falta + 50); else { pcTimer = null; contarLugar(); } };
+    ver();
+  }
+  return true;
+}
+const avisarTela = t => { win?.webContents.send('aviso', t); if (comSite()) ativo().aviso(t); };
+// Ctrl + Alt + C: corta todos os celulares na hora, de qualquer tela. O código antigo deixa de valer, mesmo reabrindo o launcher.
+async function alternarCelular() {
+  if (bloqueado) {
+    try { await ligarCelular(); } catch (e) { registrar('celular', e); return avisarTela('Não consegui ligar o controle pelo celular. Feche e abra o launcher.'); }
+    win?.webContents.send('celulares', 0);
+    return avisarTela('Celular liberado. Para conectar, leia o código novo na tela inicial' + (modoAtual === 'simples' ? '.' : ', em Celular.'));
+  }
+  if (!celular.ligado()) return avisarTela('O controle pelo celular já está desligado.');
+  bloqueado = true; config.chave = celular.novaChave(); salvar();
+  celular.despedir('bloqueado'); setTimeout(() => { if (bloqueado) celular.desligar(); }, 300);
+  win?.webContents.send('celulares', 0);
+  avisarTela('Celulares desligados. Aperte Ctrl + Alt + C para liberar de novo.');
+}
 async function receber(m) {
+  if (bloqueado || esperarPC()) return;
   ultimoCelular = Date.now();
   if (typeof m.t === 'string') {
     const t = m.t.slice(0, 500).replace(/[\r\n]+/g, ' ');
@@ -333,7 +361,6 @@ async function receber(m) {
   if (typeof m.k !== 'string') return;
   if (m.k === 'inicio') { voltarAoLauncher(); return navegar('celular'); }
   if (lugar === 'site' && SITE.includes(m.k)) return ativo().comando(m.k);
-  if (lugar === 'site' && m.k === 'apagar') return ativo().apagar();
   if (lugar === 'launcher' && LAUNCHER.includes(m.k)) return navegar(m.k);
   // Menu do launcher: não existe no modo Simples, que é para outras pessoas usarem.
   if (lugar === 'launcher' && modoAtual !== 'simples') {
@@ -364,6 +391,7 @@ async function abrirPeloCelular(uid) {
 }
 const contarLugar = () => celular.avisar({ lugar, senha: lugar === 'site' && senhaNoSite, shorts: lugar === 'site' && shortsNoSite, video: lugar === 'site' && !!videoNoSite.video, pular: lugar === 'site' && !!videoNoSite.pular, botoes: lugar === 'site' ? videoNoSite.botoes || [] : [], simples: modoAtual === 'simples', escreve: lugar === 'site', menu: lugar === 'launcher' && modoAtual !== 'simples' });
 async function ligarCelular() {
+  bloqueado = false;
   await celular.ligar({ raiz: path.join(__dirname, 'src'), segredo: config.chave, receber,
     mudou: () => { win?.webContents.send('celulares', celular.conectados()); contarLugar(); mandarProgramas(); } });
   injetor.ligar(pasta);
@@ -398,7 +426,7 @@ function iniciarJunto(liga) {
 }
 
 rota('estado', () => ({
-  config: { ...config, chave: undefined }, modo: modoAtual, atalhoOk, windows: WIN,
+  config: { ...config, chave: undefined }, modo: modoAtual, atalhoOk, atalhoCelular, windows: WIN,
   navegadores: sistema.navegadores().map(({ id, nome }) => ({ id, nome })),
   telas: screen.getAllDisplays().map((d, i) => ({ id: d.id, nome: `${i + 1}: ${d.label || 'Tela'} (${Math.round(d.size.width * d.scaleFactor)}×${Math.round(d.size.height * d.scaleFactor)})` })),
   telaAtual: telaEscolhida().id
@@ -454,8 +482,9 @@ async function redePublica() {
 }
 rota('celular', async acao => {
   if (acao === 'ligar') { await ligarCelular(); config.celular = true; salvar(); }
-  if (acao === 'desligar') { celular.desligar(); config.celular = false; salvar(); }
+  if (acao === 'desligar') { bloqueado = false; celular.desligar(); config.celular = false; salvar(); }
   if (acao === 'trocar') { celular.desligar(); config.chave = celular.novaChave(); salvar(); await ligarCelular(); }
+  if (bloqueado) return { ligado: false, bloqueado: true };
   return { ...await celular.info(), redePublica: await redePublica() };
 });
 // Joystick como mouse, só enquanto um site aberto pelo launcher está na frente.
@@ -468,6 +497,7 @@ rota('joystick', async e => {
   return true;
 });
 rota('navSite', k => { if (!ativo().emFoco()) return false; if (SITE.includes(k)) ativo().comando(k); return true; });
+rota('usandoPC', pcUsou);
 rota('usandoCelular', () => Date.now() - ultimoCelular < 1200);
 // Sai das contas de todos os sites abertos por aqui. Não mexe nos navegadores do dia a dia.
 rota('esquecerContas', async () => {
@@ -515,7 +545,7 @@ rota('importar', async origem => {
 });
 rota('energia', acao => energia(acao));
 
-app.on('second-instance', voltarAoLauncher);
+app.on('second-instance', (_e, args) => args?.includes('--celular') ? alternarCelular() : voltarAoLauncher());
 app.on('window-all-closed', () => app.quit());
 // Ao sair, fecha também o navegador aberto pelo launcher, para nada ficar controlável depois.
 let saindo = false;
@@ -538,8 +568,8 @@ async function semAdministrador() {
 app.whenReady().then(async () => {
   if (!await semAdministrador()) return app.exit();
   carregar(); salvar();
-  if (!WIN && process.env.XDG_SESSION_TYPE === 'wayland') atalhoOk = await sistema.atalhoGnome(executavel());
-  else atalhoOk = globalShortcut.register('Control+Alt+H', voltarAoLauncher);
+  if (!WIN && process.env.XDG_SESSION_TYPE === 'wayland') atalhoOk = atalhoCelular = await sistema.atalhoGnome(executavel());
+  else { atalhoOk = globalShortcut.register('Control+Alt+H', voltarAoLauncher); atalhoCelular = globalShortcut.register('Control+Alt+C', alternarCelular); }
   iniciarJunto(config.iniciarComSistema);
   if (config.celular || modoAtual === 'simples') ligarCelular().catch(e => registrar('celular', e));
   criarJanela();

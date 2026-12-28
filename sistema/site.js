@@ -36,7 +36,7 @@ const http = u => { try { return /^https?:$/.test(new URL(u).protocol); } catch 
 exports.aberto = () => !!jan;
 exports.emFoco = () => !!jan?.isFocused();
 exports.fechar = () => { const j = jan; jan = null; j?.destroy(); };
-exports.abrir = (url, { limites, icone, aoFechar, aoFocar, aoDigitar, aoSenha, aoShorts, aoVideo }) => {
+exports.abrir = (url, { limites, icone, aoFechar, aoFocar, aoDigitar, aoSenha, aoShorts, aoVideo, aoPC }) => {
   exports.fechar();
   const s = session.fromPartition('persist:sites'), casa = new URL(url);
   liberado = hostInterno(casa.hostname) ? casa.host : null;
@@ -60,12 +60,13 @@ exports.abrir = (url, { limites, icone, aoFechar, aoFocar, aoDigitar, aoSenha, a
     const p = { x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1 };
     c.sendInputEvent({ type: 'mouseMove', x: p.x, y: p.y }); c.sendInputEvent({ type: 'mouseDown', ...p }); c.sendInputEvent({ type: 'mouseUp', ...p });
   });
+  c.ipc.on('site-pc', () => aoPC());
   c.ipc.on('site-video', (_e, v) => aoVideo(v));
   c.ipc.on('site-mover', (_e, x, y) => { if (Number.isFinite(x) && Number.isFinite(y)) c.sendInputEvent({ type: 'mouseMove', x: Math.round(x), y: Math.round(y) }); });
   c.ipc.on('site-tecla', (_e, t) => { if (['ArrowRight', 'ArrowLeft', 'Escape', ' ', 'f'].includes(t)) { const keyCode = { ArrowRight: 'Right', ArrowLeft: 'Left', ' ': 'Space' }[t] || t; c.sendInputEvent({ type: 'keyDown', keyCode }); c.sendInputEvent({ type: 'keyUp', keyCode }); } });
   c.ipc.on('site-shorts', (_e, v) => aoShorts(v === true));
   c.ipc.on('site-senha', (_e, v) => aoSenha(v === true));
-  c.ipc.on('site-digitar', () => aoDigitar());
+  c.ipc.on('site-digitar', (_e, voz) => aoDigitar(voz === true));
   j.on('app-command', (_e, k) => { if (k === 'browser-backward') c.send('comando', 'voltar'); });
   j.on('focus', aoFocar); j.on('blur', aoFocar);
   j.on('closed', () => { if (jan === j) jan = null; aoFechar(); });
@@ -95,4 +96,4 @@ exports.texto = (t, enter) => {
   });
   c.send('preparar-texto');
 };
-exports.apagar = () => { if (jan) { if (!jan.isFocused()) jan.focus(); const c = jan.webContents; c.sendInputEvent({ type: 'keyDown', keyCode: 'Backspace' }); c.sendInputEvent({ type: 'keyUp', keyCode: 'Backspace' }); } };
+exports.aviso = t => jan?.webContents.send('aviso', t);

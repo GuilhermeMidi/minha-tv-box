@@ -100,8 +100,30 @@ if (window.top === window) {
   const perfil = PERFIS.find(([h]) => h.test(location.hostname))?.[1] || { botoes: VIDEOS };
   const botao = k => { try { return perfil.botoes[k]?.(); } catch { return null; } };
   // Teclas do próprio site: marca para a leitura de setas daqui não pegar de volta.
+  // Quem está no computador tem prioridade sobre o celular: teclado, mouse ou toque de verdade aqui avisam o launcher.
+  // O que o próprio launcher manda para a página é anotado antes, para não ser confundido com uma pessoa.
+  const esperados = []; let avisei = 0, real = null, falso = null;
+  const anotar = (o, ms = 1500) => { esperados.push({ ...o, ate: Date.now() + ms }); if (esperados.length > 200) esperados.shift(); };
+  const veioDaqui = f => {
+    for (let i = esperados.length; i--;) if (esperados[i].ate < Date.now()) esperados.splice(i, 1);
+    const i = esperados.findIndex(f); if (i >= 0) esperados.splice(i, 1);
+    return i >= 0;
+  };
+  const noPC = () => { if (Date.now() - avisei > 500) { avisei = Date.now(); ipcRenderer.send('site-pc'); } };
+  const perto = (a, e, d) => !!a && Math.abs(a.x - e.clientX) < d && Math.abs(a.y - e.clientY) < d;
+  const clicarNo = (x, y) => { x = Math.round(x); y = Math.round(y); falso = { x, y }; anotar({ x, y }); ipcRenderer.send('site-clicar', x, y); };
+  const moverPara = (x, y) => { x = Math.round(x); y = Math.round(y); falso = { x, y }; ipcRenderer.send('site-mover', x, y); };
+  addEventListener('keydown', e => { if (e.isTrusted && !/^(Audio|Media)/.test(e.key) && !veioDaqui(o => o.k === e.key.toLowerCase())) noPC(); }, true);
+  addEventListener('pointerdown', e => { if (e.isTrusted && !veioDaqui(o => perto(o, e, 3))) noPC(); }, true);
+  addEventListener('wheel', e => { if (e.isTrusted) noPC(); }, { capture: true, passive: true });
+  addEventListener('pointermove', e => {
+    if (!e.isTrusted || perto(falso, e, 3)) return;
+    if (!real) real = { x: e.clientX, y: e.clientY }; // a primeira posição é só de onde o mouse já estava
+    else if (!perto(real, e, 6)) { real = { x: e.clientX, y: e.clientY }; noPC(); }
+  }, { capture: true, passive: true });
+
   let deixarPassar = 0;
-  const tecla = t => { deixarPassar = Date.now() + 400; ipcRenderer.send('site-tecla', t); };
+  const tecla = t => { anotar({ k: t.toLowerCase() }); deixarPassar = Date.now() + 400; ipcRenderer.send('site-tecla', t); };
   const janelaAberta = () => [...document.querySelectorAll('[role=dialog],[aria-modal=true],dialog[open]')].find(d => d.offsetWidth > 200 && d.offsetHeight > 120 && d.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
   const GUIA = 'nav,ytd-guide-renderer,ytd-mini-guide-renderer,#guide';
   // O vídeo principal da página é um item só: dentro dele, as setas avançam e voltam, e OK pausa.
@@ -216,7 +238,7 @@ if (window.top === window) {
   const emAnuncio = () => !!document.querySelector('#movie_player.ad-showing');
   const botaoPular = () => botao('pular') || [...document.querySelectorAll('.ytp-skip-ad-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button')].find(b => b.offsetWidth > 10 && !b.disabled && b.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
   function clicarEm(b) {
-    const r = b.getBoundingClientRect(); ipcRenderer.send('site-clicar', r.x + r.width / 2, r.y + r.height / 2);
+    const r = b.getBoundingClientRect(); clicarNo(r.x + r.width / 2, r.y + r.height / 2);
   }
   function pulo(v, s) {
     const b = botao(s > 0 ? 'avancar10' : 'voltar10'); if (b) return b.click();
@@ -234,7 +256,26 @@ if (window.top === window) {
   let fechada = null; // janela que já recebeu Esc: na segunda vez, volta a página
   const alternar = v => v && (v.paused ? v.play().catch(() => {}) : v.pause());
 
+  // Põe o cursor no campo escolhido; se nenhum foi escolhido, na barra de pesquisa do site.
+  function irAoCampo() {
+    if (digitando()) return true;
+    const c = [...document.querySelectorAll(TEXTO)].filter(visivel);
+    const e = c.find(x => x === atual) || c.find(x => /search|busca|pesquis|query|^q$/i.test(`${x.type} ${x.name} ${x.id} ${x.getAttribute('role')} ${x.placeholder}`)) || c[0];
+    if (e) { atual = e; e.focus(); desenhar(); }
+    return !!e;
+  }
+  // "Falar" ou "Pesquisar" no celular: a tela já mostra a barra de pesquisa enquanto a pessoa fala.
+  async function pesquisar() {
+    if (document.fullscreenElement) { await document.exitFullscreen().catch(() => {}); await new Promise(r => setTimeout(r, 350)); }
+    if (irAoCampo()) return;
+    // Sites que escondem a barra atrás de uma lupa.
+    const b = porTexto(/^(pesquisar|pesquisa|buscar|busca|procurar|search)\b(?!.*(voz|voice))/i); if (!b) return;
+    b.click();
+    for (let i = 0; i < 10 && !digitando(); i++) { await new Promise(r => setTimeout(r, 200)); if (irAoCampo()) return; }
+  }
+  const micDoSite = e => !!e.closest('#voice-search-button') || /(pesquis|busca|search).*(voz|voice)/i.test(e.getAttribute('aria-label') || '');
   function comando(k) {
+    if (k === 'pesquisar') return pesquisar();
     clearTimeout(espera);
     const cheia = !!document.fullscreenElement, v = video(), jg = jogador(), pular = botaoPular();
     if (k === 'telacheia') {
@@ -251,7 +292,7 @@ if (window.top === window) {
       if (k === 'ok') return pular ? clicarEm(pular) : alternar(v);
       if (k === 'cima' || k === 'baixo') { // mostra os botões do player antes de procurar por eles
         if (noYoutube() && cheia) return;
-        const r = v.getBoundingClientRect(); ipcRenderer.send('site-mover', r.x + r.width / 2 + (Date.now() % 9), r.y + r.height * .6);
+        const r = v.getBoundingClientRect(); moverPara(r.x + r.width / 2 + (Date.now() % 9), r.y + r.height * .6);
         if (!noYoutube()) { atual = jg || v; espera = setTimeout(() => andar(k, 9), 250); return; }
       }
     }
@@ -283,10 +324,12 @@ if (window.top === window) {
     }
     if (k === 'ok') {
       if (!atual?.isConnected) return andar('baixo');
+      // O microfone do site usaria o do computador, que fica bloqueado: usa o do celular.
+      if (micDoSite(atual)) { pesquisar(); return ipcRenderer.send('site-digitar', true); }
       if (alvo.get(atual)?.isConnected) return alvo.get(atual).click();
       if (atual.matches(TEXTO)) { atual.focus(); return ipcRenderer.send('site-digitar'); }
       const r = atual.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, t = document.elementFromPoint(x, y);
-      return t && document.hasFocus() && (atual.contains(t) || t.contains(atual)) ? ipcRenderer.send('site-clicar', x, y) : atual.click();
+      return t && document.hasFocus() && (atual.contains(t) || t.contains(atual)) ? clicarNo(x, y) : atual.click();
     }
     if (!['cima', 'baixo', 'esquerda', 'direita'].includes(k)) return;
     andar(k);
@@ -297,13 +340,18 @@ if (window.top === window) {
   ipcRenderer.on('comando', (_e, k) => comando(k));
   // Antes de receber o texto do celular, põe o cursor no campo certo.
   ipcRenderer.on('preparar-texto', () => {
-    if (!digitando()) {
-      const c = [...document.querySelectorAll(TEXTO)].filter(visivel);
-      const e = c.find(x => x === atual) || c.find(x => /search|busca|pesquis|query|^q$/i.test(`${x.type} ${x.name} ${x.id} ${x.getAttribute('role')} ${x.placeholder}`)) || c[0];
-      if (e) { atual = e; e.focus(); }
-    }
+    irAoCampo();
     if (digitando()) document.activeElement.select?.();
+    if (digitando()) anotar({ k: 'enter' }, 4000);
     ipcRenderer.send('texto-pronto', !!digitando());
+  });
+  // Recado do launcher por cima do site.
+  let recado, tRecado;
+  ipcRenderer.on('aviso', (_e, t) => {
+    if (!recado) { recado = document.createElement('div'); recado.popover = 'manual'; recado.style.cssText = 'position:fixed;inset:auto;margin:0;border:0;width:max-content;height:auto;z-index:2147483647;pointer-events:none;left:50%;top:5vh;transform:translateX(-50%);max-width:80vw;background:#F2F6FC;color:#0B1526;font:600 26px/1.35 system-ui,sans-serif;padding:16px 28px;border-radius:16px;box-shadow:0 8px 40px rgba(0,0,0,.5)'; }
+    // Como "popover", aparece até por cima de um vídeo em tela cheia.
+    recado.remove(); recado.textContent = String(t); document.documentElement.append(recado); recado.showPopover();
+    clearTimeout(tRecado); tRecado = setTimeout(() => recado.remove(), 5000);
   });
   addEventListener('keydown', e => {
     if (Date.now() < deixarPassar || !e.isTrusted || e.ctrlKey || e.altKey || e.metaKey) return;

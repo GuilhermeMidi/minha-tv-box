@@ -418,10 +418,11 @@ let qrAtual = null;
 async function atualizarQr() {
   if (estado.modo !== 'simples') return;
   const i = await chamar('celular').catch(() => ({}));
-  if (i.qr !== qrAtual || !$('#quadroQr').childNodes.length) {
+  if (i.qr !== qrAtual || !i.qr) {
     qrAtual = i.qr;
-    $('#quadroQr').replaceChildren(i.qr ? el('img', { src: i.qr, alt: 'Código para usar o celular como controle' }) : i.rede === false ? 'Esperando a internet deste computador…' : 'Preparando o código…');
+    $('#quadroQr').replaceChildren(i.qr ? el('img', { src: i.qr, alt: 'Código para usar o celular como controle' }) : i.bloqueado ? 'Celulares desligados. Aperte Ctrl + Alt + C neste computador para ligar.' : i.rede === false ? 'Esperando a internet deste computador…' : 'Preparando o código…');
   }
+  $('#cartao ol').hidden = !!i.bloqueado;
   $('#passoWifi').textContent = config.wifi ? `Ligue o celular no Wi-Fi ${config.wifi}` : 'Ligue o celular no Wi-Fi daqui';
   $('#situacao').textContent = i.conectados ? 'Celular conectado' : i.redePublica ? REDE_PUBLICA : '';
   $('#situacao').className = i.conectados ? 'ok' : '';
@@ -448,9 +449,10 @@ async function telaCelular() {
     let i;
     try { i = await chamar('celular', acao); }
     catch { corpo.replaceChildren(el('p', { textContent: 'Não consegui ligar o controle. Feche e abra o launcher e tente de novo.' })); return; }
+    painelCelular.refazer = mostrar;
     if (!i.ligado) {
       const b = linha('Ligar o controle pelo celular', () => mostrar('ligar'));
-      corpo.replaceChildren(el('p', { textContent: 'O celular vira controle remoto do launcher e dos sites abertos nele. Não precisa instalar nada.' }), lista(b));
+      corpo.replaceChildren(...[el('p', { textContent: 'O celular vira controle remoto do launcher e dos sites abertos nele. Não precisa instalar nada.' }), i.bloqueado ? el('p', { textContent: 'Os celulares foram desligados neste computador. Ao ligar, o código é novo e os antigos não entram.' }) : null, lista(b)].filter(Boolean));
       return b.focus();
     }
     const desl = linha('Desligar o controle', () => mostrar('desligar')), nova = linha('Desconectar todos os celulares', () => mostrar('trocar').then(() => avisar('Pronto. Leia o novo código para conectar.')), { perigo: true });
@@ -461,12 +463,13 @@ async function telaCelular() {
         el('li', {}, 'Use as setas e o ', el('strong', { textContent: 'OK' }), ' para escolher. ', el('strong', { textContent: 'Início' }), ' volta para cá.'))),
       el('p', { id: 'qtd', textContent: textoQtd(i.conectados) })] : [el('p', { textContent: 'Este computador está sem rede. Conecte no Wi-Fi ou no cabo e abra esta tela de novo.' })]),
       lista(desl, nova),
-      el('p', { textContent: (i.redePublica && !i.conectados ? REDE_PUBLICA + ' ' : '') + 'Quem tiver o código controla só o launcher, os sites abertos nele e o volume.' }));
+      el('p', { textContent: (i.redePublica && !i.conectados ? REDE_PUBLICA + ' ' : '') + 'Quem tiver o código controla só o launcher, os sites abertos nele e o volume. Enquanto alguém usa este computador, o celular espera.' + (estado.atalhoCelular ? ' Ctrl + Alt + C desliga todos os celulares na hora.' : '') }));
     desl.focus();
   };
   await mostrar();
 }
 const textoQtd = n => n ? `${n} ${n === 1 ? 'celular conectado' : 'celulares conectados'}` : 'Nenhum celular conectado ainda';
+tv.aoAviso(t => { avisar(t); if (painelCelular && pilha.at(-1) === painelCelular) painelCelular.refazer?.(); });
 tv.aoCelulares(n => { const q = $('#qtd'); if (q) q.textContent = textoQtd(n); if (n && q) avisar('Celular conectado.'); if (estado) atualizarQr(); });
 
 function telaSair() {
@@ -545,6 +548,17 @@ addEventListener('keyup', e => {
 addEventListener('blur', () => { clearTimeout(segura); segura = null; });
 addEventListener('contextmenu', e => e.preventDefault());
 
+// Teclado, mouse e joystick deste computador têm prioridade: avisa para o celular esperar.
+let pcAvisado = 0, pcMouse = null;
+const noPC = () => { if (Date.now() - pcAvisado > 500) { pcAvisado = Date.now(); chamar('usandoPC').catch(() => {}); } };
+addEventListener('keydown', e => { if (e.isTrusted && !/^(Audio|Media)/.test(e.key)) noPC(); }, true);
+for (const t of ['pointerdown', 'wheel']) addEventListener(t, e => { if (e.isTrusted) noPC(); }, { capture: true, passive: true });
+addEventListener('pointermove', e => {
+  if (!e.isTrusted) return;
+  const longe = pcMouse && Math.abs(pcMouse.x - e.screenX) + Math.abs(pcMouse.y - e.screenY) > 6;
+  if (!pcMouse || longe) pcMouse = { x: e.screenX, y: e.screenY };
+  if (longe) noPC();
+}, { capture: true, passive: true });
 let mexeu = 0;
 addEventListener('mousemove', async e => {
   if (Math.abs(e.movementX) + Math.abs(e.movementY) < 3 || (descansando && Date.now() - comecou < 1200)) return;
@@ -605,6 +619,7 @@ function lerControles() {
     if (Math.abs(x) + Math.abs(y) > Math.abs(eixo[0]) + Math.abs(eixo[1])) { eixo[0] = x; eixo[1] = y; }
     if (Math.abs(g.axes[3] || 0) > Math.abs(eixo[2])) eixo[2] = g.axes[3];
   }
+  if (Object.values(b).some(Boolean)) noPC();
   if (!combo) seguro = 0;
   else if (!seguro) seguro = agora;
   else if (seguro > 0 && agora - seguro > 1000) { seguro = -1; siteAberto = false; usar('joystick'); chamar('voltarAoLauncher').catch(() => {}); }

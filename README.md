@@ -16,6 +16,7 @@ O modo é escolhido na instalação (Windows) ou na primeira abertura (Linux). A
 | Setas e Enter | Navegar e abrir |
 | M | Editar o bloco (modo Padrão ou ajustes) |
 | Ctrl + Alt + H | Voltar ao launcher |
+| Ctrl + Alt + C | Desligar todos os celulares na hora (apertar de novo libera, com código novo) |
 | F2 | Abrir ou fechar os ajustes no modo Simples |
 
 ## Rodar pelo código
@@ -55,6 +56,8 @@ Os instaladores não ficam no repositório, porque o do Windows passa do limite 
 - **Windows**: o instalador pede permissão uma vez para criar uma regra de firewall: só este programa, portas TCP 8770 a 8775, só em rede privada e só para aparelhos da mesma rede. O launcher se recusa a rodar como administrador quando o Windows permite reabrir como usuário comum.
 - **Contas**: em Opções, "Sair das contas dos sites" apaga os logins. O desinstalador do Windows pergunta se deve apagar tudo.
 
+- **Prioridade do computador**: enquanto alguém usa o teclado, o mouse ou o joystick na tela do launcher ou em um site aberto por ele, os comandos do celular são ignorados, até 5 segundos depois do último toque.
+
 ### Limites conhecidos
 
 - Quem tem o QR Code usa os sites com as contas que estiverem conectadas neles. Em computadores de outras pessoas, não deixe contas pessoais conectadas.
@@ -74,4 +77,4 @@ Os instaladores não ficam no repositório, porque o do Windows passa do limite 
 
 ## Situação
 
-Versão 2.8.1. Testada em Ubuntu 24.04 com páginas que imitam os sites; os botões de Globoplay e Spotify foram conferidos nas páginas reais, sem conta. O instalador do Windows, os players com conta e o joystick ainda precisam de teste em um computador real.
+Versão 2.9.0. Testada em Ubuntu 24.04 com páginas que imitam os sites; os botões de Globoplay e Spotify foram conferidos nas páginas reais, sem conta. O instalador do Windows, os players com conta e o joystick ainda precisam de teste em um computador real.

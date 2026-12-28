@@ -107,16 +107,16 @@ module.exports = ({ dados, iniciar }) => ({
   // No Zorin/GNOME o atalho é registrado no próprio sistema, porque no Wayland um app não pode capturar teclas dos outros.
   atalhoGnome(exe) {
     const base = 'org.gnome.settings-daemon.plugins.media-keys';
-    const cam = '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/minha-tv-box/';
+    const raiz = '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/';
     const gs = (...a) => new Promise((ok, erro) => execFile('/usr/bin/gsettings', a, (e, s) => e ? erro(e) : ok(s.trim())));
     return (async () => {
-      const atual = await gs('get', base, 'custom-keybindings');
-      if (!atual.includes(cam)) {
-        const lista = [...atual.matchAll(/'([^']+)'/g)].map(m => m[1]).concat(cam);
-        const s = `${base}.custom-keybinding:${cam}`;
-        await gs('set', s, 'name', 'Minha TV Box');
-        await gs('set', s, 'command', exe);
-        await gs('set', s, 'binding', '<Control><Alt>h');
+      for (const [id, nome, comando, teclas] of [['minha-tv-box', 'Minha TV Box', exe, '<Control><Alt>h'], ['minha-tv-box-celular', 'Minha TV Box: desligar celulares', exe + ' --celular', '<Control><Alt>c']]) {
+        const cam = raiz + id + '/', atual = await gs('get', base, 'custom-keybindings');
+        if (atual.includes(cam)) continue;
+        const lista = [...atual.matchAll(/'([^']+)'/g)].map(m => m[1]).concat(cam), s = `${base}.custom-keybinding:${cam}`;
+        await gs('set', s, 'name', nome);
+        await gs('set', s, 'command', comando);
+        await gs('set', s, 'binding', teclas);
         await gs('set', base, 'custom-keybindings', `[${lista.map(l => `'${l}'`).join(', ')}]`);
       }
       return true;

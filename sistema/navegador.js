@@ -33,7 +33,7 @@ exports.abrir = async o => {
   }
   return false;
 };
-async function tentar({ exe, args, env, url, perfil, fecharPerfil, registrar, aoFechar, aoDigitar, aoSenha, aoShorts, aoVideo }, jeito) {
+async function tentar({ exe, args, env, url, perfil, fecharPerfil, registrar, aoFechar, aoDigitar, aoSenha, aoShorts, aoVideo, aoPC }, jeito) {
   const canal = jeito === 'canal', arqPorta = path.join(perfil, 'DevToolsActivePort'), inicio = Date.now();
   if (!canal) fs.rmSync(arqPorta, { force: true });
   const p = spawn(exe, [...args, canal ? '--remote-debugging-pipe' : '--remote-debugging-port=0'], { env, detached: process.platform !== 'win32', stdio: canal ? ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] : 'ignore' });
@@ -77,7 +77,8 @@ async function tentar({ exe, args, env, url, perfil, fecharPerfil, registrar, ao
     'site-clicar': (s, x, y) => clicar(s, x, y),
     'site-mover': (s, x, y) => Number.isFinite(x) && Number.isFinite(y) && envia('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, s.id),
     'site-tecla': (s, t) => TECLAS[t] && tecla(s, t),
-    'site-video': (_s, v) => aoVideo(v), 'site-shorts': (_s, v) => aoShorts(v === true), 'site-senha': (_s, v) => aoSenha(v === true), 'site-digitar': () => aoDigitar(),
+    'site-pc': () => aoPC(),
+    'site-video': (_s, v) => aoVideo(v), 'site-shorts': (_s, v) => aoShorts(v === true), 'site-senha': (_s, v) => aoSenha(v === true), 'site-digitar': (_s, voz) => aoDigitar(voz === true),
     'texto-pronto': async (s, ok) => {
       const t = n.texto; n.texto = null;
       if (!ok || !t) return;
@@ -144,7 +145,7 @@ const atual = () => nav?.paginas.at(-1);
 const rodar = (expression, naPagina) => { const s = atual(); if (s && (naPagina || s.ctx)) return nav.envia('Runtime.evaluate', { expression, userGesture: true, ...(naPagina ? {} : { contextId: s.ctx }) }, s.id).catch(() => {}); };
 exports.comando = k => rodar(`__tvbox('comando', ${JSON.stringify(k)})`);
 exports.texto = (t, enter) => { if (nav) { nav.texto = { t, enter }; rodar(`__tvbox('preparar-texto')`); } };
-exports.apagar = () => { const s = atual(); if (s) tecla(s, 'Backspace').catch(() => {}); };
+exports.aviso = t => rodar(`__tvbox('aviso', ${JSON.stringify(t)})`);
 exports.emFoco = () => !!nav?.pronto;
 // Fecha de verdade: pede para sair e, se demorar, encerra o navegador do launcher (nunca o do dia a dia).
 let fechando = Promise.resolve();
