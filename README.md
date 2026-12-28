@@ -51,7 +51,7 @@ Os instaladores não ficam no repositório, porque o do Windows passa do limite 
 - **Criptografia**: tudo entre o celular e o computador vai criptografado com a chave do QR Code, que nunca passa pela rede. Mensagens gravadas não podem ser repetidas. No modo Simples, o código muda a cada abertura.
 - **Rede**: o launcher só responde a aparelhos da mesma rede, à própria página de controle e a um número limitado de conexões e comandos.
 - **Sites**: rodam isolados, sem câmera, microfone, localização, notificações nem downloads quando abertos dentro do launcher; no navegador controlado, downloads também são bloqueados. Um site não consegue pedir nada ao launcher. Também não consegue acessar serviços deste computador nem aparelhos da casa (roteador, câmeras). Um endereço da rede de casa só pode ser adicionado no próprio computador.
-- **Programas**: não há como adicionar programas pelo launcher, pelo celular ou por um arquivo de configuração.
+- **Programas**: não há como adicionar programas pelo launcher nem por um arquivo de configuração. O celular não adiciona nada, nem sites.
 - **Windows**: o instalador pede permissão uma vez para criar uma regra de firewall: só este programa, portas TCP 8770 a 8775, só em rede privada e só para aparelhos da mesma rede. O launcher se recusa a rodar como administrador quando o Windows permite reabrir como usuário comum.
 - **Contas**: em Opções, "Sair das contas dos sites" apaga os logins. O desinstalador do Windows pergunta se deve apagar tudo.
 
@@ -67,11 +67,11 @@ Os instaladores não ficam no repositório, porque o do Windows passa do limite 
 - **Logos**: Globoplay, HBO Max, Netflix, Prime Video, Spotify, YouTube, YouTube Music, Disney+ e Twitch usam o logo publicado pela própria empresa na App Store. Outros sites usam o maior ícone que o site oferece, e canais do YouTube usam a foto do canal. Os logos são renovados a cada 30 dias.
 - **Programas no celular**: a aba "Programas" mostra os blocos da tela inicial. O celular só abre o que já está nela.
 - **Controle dentro dos sites**: Globoplay, Spotify, HBO Max, Netflix e Prime Video abrem no Chrome, Edge, Brave, Vivaldi, Opera ou Chromium instalado, com perfil próprio do launcher. As setas, o OK, o Voltar e o texto do celular funcionam na página, e o celular mostra só os botões que o site tem naquele momento (Próxima, Curtir, Pular abertura, Ir para o ao vivo e outros). O launcher conversa com o navegador por um canal interno; se o navegador não aceitar, usa uma porta sorteada que só o próprio computador enxerga. Se nada disso der certo, o site abre sem as setas. Com o Firefox, os sites abrem, mas sem esse controle.
-- **Adicionar pelo celular**: só sites, e só no modo Padrão. Dá para desligar em Opções. O launcher não mostra a lista de programas do computador.
+- **Menu no celular**: no modo Padrão, o celular abre Opções, minimiza e fecha o launcher. Ao minimizar ou fechar, ele é desconectado e só volta quando o launcher for aberto no computador. Adicionar e editar blocos, trocar o modo e desligar o computador são só no computador.
 - **Descanso de tela**: relógio em fundo preto depois de 10 minutos na tela inicial. Dá para desligar em Opções.
 - **Sair das contas dos sites**: apaga os logins feitos pelo launcher, sem mexer nos navegadores do dia a dia.
 - **Copiar configuração**: salva os blocos e as opções em um arquivo para usar em outro computador. O arquivo não leva senhas nem o código do celular.
 
 ## Situação
 
-Versão 2.7.1. Testada em Ubuntu 24.04 com páginas que imitam os sites; os botões de Globoplay e Spotify foram conferidos nas páginas reais, sem conta. O instalador do Windows, os players com conta e o joystick ainda precisam de teste em um computador real.
+Versão 2.8. Testada em Ubuntu 24.04 com páginas que imitam os sites; os botões de Globoplay e Spotify foram conferidos nas páginas reais, sem conta. O instalador do Windows, os players com conta e o joystick ainda precisam de teste em um computador real.

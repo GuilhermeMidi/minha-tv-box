@@ -287,7 +287,6 @@ function telaSite(item) {
   const prontos = item ? null : linha('Usar um site pronto', () => painel('Sites prontos', lista(...SITES.map(([n, u, soNavegador]) => linha(n, () => { voltar(); nome.value = n; link.value = u; // filmes protegidos só tocam no navegador
     nav = soNavegador ? Math.min(2, navs.length - 1) : 0; cheia = !!soNavegador; troca(lNav, navs[nav].nome); troca(lModo, modo()); explicar(); salvo.focus(); }, { letra: true })))));
   const salvo = linha(item ? 'Salvar mudanças' : 'Adicionar à tela inicial', salvarSite);
-  lNav.dataset.soaqui = lModo.dataset.soaqui = 1; // pelo celular, o site novo abre sempre dentro do launcher
   painel(item ? 'Editar site' : 'Adicionar site', el('label', { className: 'rotulo' }, 'Nome', nome), el('label', { className: 'rotulo' }, 'Link', link), lista(lNav, lModo, salvo, prontos), ajuda);
 }
 function menuItem(item) {
@@ -350,11 +349,11 @@ function telaOpcoes() {
     c.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); ok(); } };
     painel('Nome do Wi-Fi', c, lista(linha('Salvar', ok)), el('p', { textContent: 'Aparece no cartão do código, para a pessoa saber em qual rede ligar o celular.' }));
   }, { valor: config.wifi || 'Não informado' }) : null;
-  const lContas = linha('Sair das contas dos sites', () => painel('Sair das contas dos sites?', el('p', { textContent: 'YouTube, Netflix e os outros sites abertos pelo launcher vão pedir login de novo. Seus navegadores do dia a dia não mudam.' }),
+  const lContas = linha('Sair das contas dos sites', () => { painel('Sair das contas dos sites?', el('p', { textContent: 'YouTube, Netflix e os outros sites abertos pelo launcher vão pedir login de novo. Seus navegadores do dia a dia não mudam.' }),
     lista(linha('Cancelar', voltar), linha('Sair de todas as contas', async () => {
       avisar('Saindo das contas…');
       try { await chamar('esquecerContas'); voltar(); avisar('Pronto. Nenhuma conta ficou conectada.'); } catch { avisar('Não consegui sair de todas. Feche os sites abertos e tente de novo.'); }
-    }, { perigo: true }))));
+    }, { perigo: true }))).dataset.celular = 1; });
   const lCopiar = linha('Salvar esta configuração em um arquivo', async () => {
     try { if (await chamar('exportar')) avisar('Configuração salva. Leve o arquivo para o outro computador.'); } catch { avisar('Não consegui salvar o arquivo.'); }
   });
@@ -362,11 +361,12 @@ function telaOpcoes() {
     try {
       const r = await chamar('importar'); if (!r) return;
       config = r.config; infoIcones.clear(); ultimoUid = null; fecharPaineis();
-      avisar(r.fora.length ? `Configuração aplicada. Não estão instalados aqui: ${r.fora.join(', ')}.` : 'Configuração aplicada.');
+      avisar(r.fora.length ? `Configuração aplicada. Programas não entram por arquivo: ${r.fora.join(', ')}.` : 'Configuração aplicada.');
     } catch (e) { avisar(/não é uma configuração/.test(e.message) ? e.message + '.' : 'Não consegui ler esse arquivo.'); }
   });
-  painel('Opções', lista(lModo, lReabrir, lWifi, liga('Sons de navegação', 'sons'), liga('Abrir junto com o computador', 'iniciarComSistema'), lDicas, estado.windows ? liga('Joystick vira mouse nos sites', 'mouseJoystick') : null, liga('Celular pode adicionar sites', 'celularAdiciona'), liga('Descanso de tela depois de 10 minutos', 'descanso'), tela, lContas, lCopiar, lUsar),
-    estado.atalhoOk ? null : el('p', { textContent: 'O atalho Ctrl + Alt + H não pôde ser ligado neste computador. Volte para cá pelo celular, pelo joystick ou abrindo o launcher de novo.' }));
+  for (const l of [lModo, lReabrir, lWifi, lCopiar, lUsar]) if (l) l.dataset.soaqui = 1;
+  painel('Opções', lista(lModo, lReabrir, lWifi, liga('Sons de navegação', 'sons'), liga('Abrir junto com o computador', 'iniciarComSistema'), lDicas, estado.windows ? liga('Joystick vira mouse nos sites', 'mouseJoystick') : null, liga('Descanso de tela depois de 10 minutos', 'descanso'), tela, lContas, lCopiar, lUsar),
+    estado.atalhoOk ? null : el('p', { textContent: 'O atalho Ctrl + Alt + H não pôde ser ligado neste computador. Volte para cá pelo celular, pelo joystick ou abrindo o launcher de novo.' })).dataset.celular = 1;
 }
 
 /* ---------- Descanso de tela: evita marcar a TV quando ninguém está usando ---------- */
@@ -429,7 +429,7 @@ function escolherModo() {
 let painelCelular = null;
 async function telaCelular() {
   const corpo = el('div', { style: 'display:contents' });
-  painelCelular = painel('Usar o celular como controle', corpo);
+  painelCelular = painel('Usar o celular como controle', corpo); painelCelular.dataset.celular = 1; painelCelular.peloCelular = peloCelular;
   const mostrar = async acao => {
     let i;
     try { i = await chamar('celular', acao); }
@@ -456,18 +456,20 @@ const textoQtd = n => n ? `${n} ${n === 1 ? 'celular conectado' : 'celulares con
 tv.aoCelulares(n => { const q = $('#qtd'); if (q) q.textContent = textoQtd(n); if (n && q) avisar('Celular conectado.'); if (estado) atualizarQr(); });
 
 function telaSair() {
+  const desligar = linha('Desligar o computador', () => painel('Desligar o computador?', el('p', { textContent: 'O que não foi salvo em outros programas será perdido.' }),
+    lista(linha('Cancelar', voltar), linha('Desligar agora', () => chamar('energia', 'desligar'), { perigo: true }))), { perigo: true });
+  desligar.dataset.soaqui = 1;
   painel('Sair', lista(
     linha('Minimizar', () => { fecharPaineis(false); chamar('energia', 'minimizar'); }),
-    linha('Fechar o launcher', () => chamar('energia', 'fechar')),
-    linha('Desligar o computador', () => painel('Desligar o computador?', el('p', { textContent: 'O que não foi salvo em outros programas será perdido.' }),
-      lista(linha('Cancelar', voltar), linha('Desligar agora', () => chamar('energia', 'desligar'), { perigo: true }))), { perigo: true })));
+    linha('Fechar o launcher', () => chamar('energia', 'fechar')), desligar),
+    el('p', { textContent: 'Ao minimizar ou fechar, os celulares são desconectados. O controle volta quando o launcher for aberto neste computador.' })).dataset.celular = 1;
 }
 $('#bCelular').onclick = telaCelular; $('#bOpcoes').onclick = telaOpcoes; $('#bSair').onclick = telaSair;
 
 /* ---------- Navegação por setas (teclado, controle remoto e joystick) ---------- */
-function andar(dir, soBlocos) {
+function andar(dir, soBlocos) { // soBlocos: vindo do celular, pula o "+"
   if (movendo) return mover(dir);
-  const raiz = pilha.at(-1) || inicio, todos = [...raiz.querySelectorAll('.f')].filter(e => e.offsetParent && (!soBlocos || itemDe(e) || e.classList.contains('mais'))), atual = document.activeElement;
+  const raiz = pilha.at(-1) || inicio, todos = [...raiz.querySelectorAll('.f')].filter(e => e.offsetParent && (!soBlocos || itemDe(e) || (estado.modo !== 'simples' && e.closest('header')))), atual = document.activeElement;
   if (!todos.includes(atual)) return todos[0]?.focus();
   const a = atual.getBoundingClientRect(), hor = dir === 'ArrowLeft' || dir === 'ArrowRight', s = dir === 'ArrowRight' || dir === 'ArrowDown' ? 1 : -1;
   let melhor, nota = Infinity;
@@ -542,39 +544,34 @@ for (const t of Object.values(trilhos)) t.addEventListener('wheel', e => { if (e
 addEventListener('focus', () => { if (estado && !document.activeElement?.matches('.f')) (pilha.at(-1)?.querySelector('.f') || blocoDe(ultimoUid) || inicio.querySelector('.bloco'))?.focus({ preventScroll: true }); });
 
 /* Celular (e a tecla voltar de alguns controles de TV) */
-// Telas de adicionar abertas a partir do botão "+": as únicas que o celular pode usar, e só com a opção ligada.
-const adicionando = () => config.celularAdiciona && !simples() && ['Adicionar site', 'Sites prontos'].includes(pilha.at(-1).querySelector('h1')?.textContent);
+// O celular usa a tela inicial, Celular, Opções e Sair. Adicionar, editar e o que mexe no computador ficam para quem está nele.
+const SO_AQUI = 'Isso só dá para mudar no computador.';
+const simplesNoCelular = () => estado?.modo === 'simples'; // vale mesmo com os ajustes (F2) abertos no computador
+let peloCelular = false; // o clique que está acontecendo veio do celular
+const clicarPeloCelular = e => { peloCelular = true; try { e.click(); } finally { peloCelular = false; } };
 tv.aoComando(c => {
   if (c.startsWith('abriu-')) { siteAberto = { 'abriu-interno': 'interno', 'abriu-externo': 'externo' }[c] || false; acordar(); return; }
+  if (c === 'limpar') { if (!escolhendo && !movendo) fecharPaineis(false); return; }
   if (acordar() && c !== 'celular') return;
   if (c === 'voltar-tv') { usar('tv'); return voltar(); }
   usar('celular');
   if (escolhendo) return;
-  // O celular escolhe e abre o que já está na tela inicial. Adicionar só com a opção ligada no computador; opções e sair, nunca.
-  if (pilha.length && adicionando()) {
-    const a = document.activeElement;
-    if (c.startsWith('texto:')) { const f = a.matches('input') ? a : pilha.at(-1).querySelector('input'); if (f) { f.value = c.slice(6); f.dispatchEvent(new Event('input')); f.focus(); } return; }
-    const seta = { cima: 'ArrowUp', baixo: 'ArrowDown', esquerda: 'ArrowLeft', direita: 'ArrowRight' }[c];
-    if (seta) return andar(seta);
-    if (c === 'voltar') return voltar();
-    if (c === 'ok' && a.dataset.soaqui) return avisar('O navegador do site só pode ser trocado no computador.');
-    if (c === 'ok') return a.matches('input') ? andar('ArrowDown') : a.click();
-    return;
-  }
-  if (c.startsWith('texto:')) return;
+  const seta = { cima: 'ArrowUp', baixo: 'ArrowDown', esquerda: 'ArrowLeft', direita: 'ArrowRight' }[c], atual = document.activeElement;
   if (pilha.length) {
-    if (pilha.at(-1) !== painelCelular) return c === 'celular' ? undefined : avisar('Feche esta tela no computador para usar o celular.');
-    fecharPaineis(false);
+    const p = pilha.at(-1);
+    // O código estava na tela, aberto no computador: o celular conectou, então sai da frente.
+    if (p === painelCelular && !p.peloCelular) fecharPaineis(false);
+    else if (c === 'celular') return;
+    else if (simplesNoCelular() || !p.dataset.celular) return avisar('Feche esta tela no computador para usar o celular.');
+    else if (seta) return andar(seta);
+    else if (c === 'voltar') return voltar();
+    else if (c === 'ok') return !atual.matches('.f') ? p.querySelector('.f')?.focus() : atual.dataset.soaqui ? avisar(SO_AQUI) : clicarPeloCelular(atual);
+    else return;
   }
   if (movendo || c === 'celular') return;
-  const atual = document.activeElement, seta = { cima: 'ArrowUp', baixo: 'ArrowDown', esquerda: 'ArrowLeft', direita: 'ArrowRight' }[c];
-  if (atual.classList.contains('mais') && !simples()) {
-    if (seta) return andar(seta, true);
-    if (c === 'ok') return config.celularAdiciona ? atual.click() : avisar('Para adicionar pelo celular, ligue "Celular pode adicionar sites" em Opções, no computador.');
-    return;
-  }
-  if (!itemDe(atual)) { const b = inicio.querySelector('.bloco[data-uid]:not([data-uid=undefined])'); if (b) { b.focus({ preventScroll: true }); revelar(b); } return; }
-  if (seta) andar(seta, true); else if (c === 'ok') abrir(itemDe(atual));
+  if (c === 'opcoes') { if (!simplesNoCelular()) { peloCelular = true; telaOpcoes(); peloCelular = false; } return; }
+  if (!itemDe(atual) && (simplesNoCelular() || !atual.closest('header') || !atual.matches('.f'))) { const b = [...inicio.querySelectorAll('.bloco[data-uid]:not([data-uid=undefined])')].at(atual.matches('.mais') ? -1 : 0); if (b) { b.focus({ preventScroll: true }); revelar(b); } return; }
+  if (seta) andar(seta, true); else if (c === 'ok') itemDe(atual) ? abrir(itemDe(atual)) : clicarPeloCelular(atual);
 });
 
 /* Joystick. No launcher: A abre, B volta, Y edita. Em um site: analógico move o mouse, A clica.

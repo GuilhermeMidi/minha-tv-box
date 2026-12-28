@@ -9,7 +9,7 @@ const estado = (t, ruim) => { $('#estado').textContent = t; $('#estado').classLi
 const cofre = nacl.hash(new TextEncoder().encode('minha-tv-box:' + chave)).subarray(0, 32);
 const b64 = u => { let s = ''; for (const x of u) s += String.fromCharCode(x); return btoa(s); };
 const de64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-let desafio = null, numero = 0;
+let desafio = null, numero = 0, despedida = null, vivo = false;
 const enviar = m => {
   if (ws?.readyState !== 1 || !desafio) return;
   const n = nacl.randomBytes(24), t = nacl.secretbox(new TextEncoder().encode(JSON.stringify({ de: 'cel', s: desafio, n: ++numero, m })), n, cofre), j = new Uint8Array(24 + t.length);
@@ -31,12 +31,13 @@ function conectar() {
   ws.onmessage = e => {
     if (!desafio) { desafio = JSON.parse(e.data).desafio; return enviar({ oi: 1 }); }
     const m = decifrar(e.data); if (!m) return;
+    if (despedida !== null || !vivo) { despedida = null; vivo = true; for (const b of document.querySelectorAll('footer button, #ok')) b.disabled = false; }
     if (m.aviso) estado(m.aviso, true);
     if ('simples' in m) { simples = m.simples; document.body.classList.toggle('simples', simples); $('[data-k=inicio]').textContent = simples ? 'Tela inicial' : 'Início'; }
     if (m.lugar) {
       lugar = m.lugar;
       estado({ launcher: 'Conectado à tela inicial', site: 'Conectado ao site', programa: 'Programa aberto. As setas voltam à tela inicial.', navegador: 'Aberto no navegador. Toque em Início para sair.' }[lugar]);
-      $('#texto').disabled = $('#falar').disabled = !m.escreve;
+      $('#texto').disabled = $('#falar').disabled = !m.escreve; $('#escrever').hidden = !m.escreve; $('#menu').hidden = !m.menu;
       $('[data-k=play]').disabled = lugar === 'launcher';
       for (const b of document.querySelectorAll('#disco button, [data-k=voltar]')) b.disabled = lugar === 'navegador';
     }
@@ -50,7 +51,13 @@ function conectar() {
     if (m.digitar) { $('#texto').focus(); estado('Escreva ou fale, e toque em Enviar'); }
   };
   ws.onclose = e => {
+    vivo = false;
     if (e.code === 4001) { recusado = true; return estado('Este código não vale mais. Leia o novo na tela do computador.', true); }
+    if (e.code === 4002) despedida = e.reason;
+    aba(false); $('#menu').hidden = $('#escrever').hidden = true;
+    for (const b of document.querySelectorAll('#disco button, footer button')) b.disabled = true;
+    // Launcher fechado ou minimizado: desconectado de propósito. Volta sozinho quando ele for aberto no computador.
+    if (despedida) { estado(despedida === 'minimizado' ? 'Launcher minimizado. O celular foi desconectado.' : 'Launcher fechado. O celular foi desconectado.'); tentar = setTimeout(conectar, 4000); return; }
     estado('Sem conexão. Confira se está no mesmo Wi-Fi e se o launcher está aberto.', true);
     tentar = setTimeout(conectar, 1500);
   };
@@ -79,7 +86,16 @@ function listarProgramas(l) {
 for (const b of document.querySelectorAll('[data-k]')) {
   let t;
   const parar = () => { clearTimeout(t); clearInterval(t); b.classList.remove('on'); };
-  const agir = () => enviar({ k: b.dataset.k });
+  let armado = 0;
+  const agir = () => {
+    // Sair pede dois toques, para não fechar sem querer.
+    if (b.dataset.confirma && Date.now() - armado > 3000) {
+      const nome = b.textContent; armado = Date.now(); b.textContent = b.dataset.confirma; b.classList.add('armado');
+      setTimeout(() => { b.textContent = nome; b.classList.remove('armado'); armado = 0; }, 3000);
+      return;
+    }
+    enviar({ k: b.dataset.k });
+  };
   b.addEventListener('pointerdown', e => {
     e.preventDefault(); b.classList.add('on'); vibrar(12); agir();
     if ('rep' in b.dataset) t = setTimeout(() => { t = setInterval(agir, 110); }, 380);

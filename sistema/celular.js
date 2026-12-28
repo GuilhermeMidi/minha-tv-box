@@ -57,6 +57,11 @@ exports.info = async () => {
 };
 exports.avisar = m => { if (wss) for (const c of wss.clients) if (c.liberado) mandar(c, m); };
 
+// Launcher minimizado: derruba os celulares e não aceita nenhum até ele voltar a ser aberto no computador.
+let pausado = false;
+const despedir = motivo => { for (const c of wss?.clients || []) { c.liberado = false; c.solto = true; c.close(4002, motivo); setTimeout(() => c.terminate(), 1000).unref(); } };
+exports.pausar = v => { if (v === pausado) return; pausado = v; if (v) despedir('minimizado'); };
+exports.despedir = despedir;
 exports.ligar = ({ raiz, segredo: qr, receber, mudou }) => new Promise((ok, erro) => {
   chave = qr; cofre = segredo(qr); aoReceber = receber; aoMudar = mudou;
   if (servidor) return ok();
@@ -81,7 +86,7 @@ exports.ligar = ({ raiz, segredo: qr, receber, mudou }) => new Promise((ok, erro
   const w = new WebSocketServer({
     server: s, maxPayload: 8192, perMessageDeflate: false,
     // Só aceita a página servida daqui, e um número limitado de aparelhos.
-    verifyClient: ({ origin, req }) => hostBom(req.headers.host) && origin === 'http://' + req.headers.host && w.clients.size < 16
+    verifyClient: ({ origin, req }) => !pausado && hostBom(req.headers.host) && origin === 'http://' + req.headers.host && w.clients.size < 16
       && [...w.clients].filter(c => c.de === req.socket.remoteAddress).length < 5
   });
   w.on('error', () => {});
@@ -95,6 +100,7 @@ exports.ligar = ({ raiz, segredo: qr, receber, mudou }) => new Promise((ok, erro
     c.send(JSON.stringify({ desafio: c.desafio }));
     c.on('message', d => {
       // No máximo 30 comandos por segundo, com folga para rajadas curtas.
+      if (pausado || c.solto) return;
       const agora = Date.now(); c.folga = Math.min(60, c.folga + (agora - c.visto) * .03); c.visto = agora;
       if (c.folga < 1) return;
       c.folga--;

@@ -30,7 +30,7 @@ const sistema = require(WIN ? './sistema/windows' : './sistema/linux')({ pasta, 
 let win, config, siteAberto = null, noSite = false, abriuAlgo = false, lugar = 'launcher', senhaNoSite = false, shortsNoSite = false, videoNoSite = {}, modoAtual = null, atalhoOk = false, ultimoCelular = 0;
 
 const PADRAO = {
-  versao: 7, sons: true, iniciarComSistema: true, modo: null, wifi: '', tela: null, dicas: 'auto', mouseJoystick: true, descanso: true, celularAdiciona: true,
+  versao: 7, sons: true, iniciarComSistema: true, modo: null, wifi: '', tela: null, dicas: 'auto', mouseJoystick: true, descanso: true,
   celular: false, chave: '', padroes: 0,
 itens: []
 };
@@ -73,7 +73,7 @@ function carregar() {
     if (p) Object.assign(i, { tipo: 'site', alvo: p.alvo, navegador: 'padrao', cheia: true, icone: null });
     else if (i.tipo === 'site' && protegido(i.alvo)) { if (i.navegador === 'interno') i.navegador = 'padrao'; i.cheia = true; }
   }
-  if (lido.versao && lido.versao < 7) config.celularAdiciona = true; // sem a lista de programas, adicionar pelo celular só cria atalho de site
+  delete config.celularAdiciona; // adicionar é só no computador
   config.versao = 7;
   // O instalador do Windows grava aqui o modo escolhido; vale uma vez por instalação.
   const escolha = path.join(path.dirname(process.execPath), 'modo.txt');
@@ -282,6 +282,8 @@ async function abrir(item) {
 function trazerLauncher() {
   if (!win) return;
   if (win.isMinimized()) win.restore();
+  else if (minimizada) { win.hide(); win.showInactive(); win.setFullScreen(true); } // Linux: esconder e mostrar tira do estado minimizado
+  reaberta(true);
   win.setAlwaysOnTop(true, 'screen-saver'); win.show(); win.moveTop(); win.focus();
   // O sistema às vezes não deixa um programa passar na frente do outro: insiste e só depois solta.
   setTimeout(() => {
@@ -292,7 +294,7 @@ function trazerLauncher() {
 }
 function voltarAoLauncher() {
   // Já está na tela inicial (talvez em outro monitor): só garante que nada o cubra, sem roubar o foco nem mexer na janela.
-  if (win && lugar === 'launcher' && !comSite() && !siteAberto && win.isVisible() && !win.isMinimized()) {
+  if (win && lugar === 'launcher' && !comSite() && !siteAberto && win.isVisible() && !minimizada && !win.isMinimized()) {
     contarLugar();
     if (!win.isFocused()) { win.setAlwaysOnTop(true); win.moveTop(); setTimeout(() => win?.setAlwaysOnTop(false), 200); }
     return;
@@ -302,9 +304,19 @@ function voltarAoLauncher() {
   trazerLauncher();
 }
 
+// No Linux, o sistema não informa quando uma janela em tela cheia foi minimizada: guarda aqui.
+let minimizada = 0;
+// Logo depois de minimizar, o Linux avisa "recebeu foco" por engano: nesse segundo, só vale quem pediu para abrir.
+const reaberta = pediram => { if (pediram !== true && Date.now() - minimizada < 1000) return; minimizada = 0; celular.pausar(false); };
+function energia(acao) {
+  if (acao === 'fechar') { celular.despedir('fechado'); fecharSite(); return setTimeout(() => app.quit(), 200); }
+  if (acao === 'minimizar') { minimizada = Date.now(); win.minimize(); return celular.pausar(true); }
+  if (acao === 'desligar' && !process.env.TVBOX_DATA) sistema.desligar();
+}
+
 /* ---------- Controle pelo celular ---------- */
 const num = (v, max) => Math.max(-max, Math.min(max, Math.round(Number(v) || 0)));
-const LAUNCHER = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar']; // editar, adicionar, opções e sair: só no computador
+const LAUNCHER = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar']; // adicionar, editar e desligar o PC: só no computador
 const SITE = ['cima', 'baixo', 'esquerda', 'direita', 'ok', 'voltar', 'play', 'telacheia', 'proximo', 'anterior', 'curtir', 'comentarios', 'pular', 'avancar10', 'voltar10', 'aleatorio', 'repetir', 'abertura', 'episodio', 'legendas', 'aovivo'];
 const SISTEMA = ['volmais', 'volmenos', 'mudo']; // únicas teclas que o celular manda para fora do launcher
 const navegar = c => win?.webContents.send('comando', c);
@@ -315,7 +327,6 @@ async function receber(m) {
   if (typeof m.t === 'string') {
     const t = m.t.slice(0, 500).replace(/[\r\n]+/g, ' ');
     if (lugar === 'site') return ativo().texto(t, true);
-    if (lugar === 'launcher' && config.celularAdiciona && modoAtual !== 'simples') navegar('texto:' + t);
     return;
   }
   if (typeof m.abrir === 'string') return abrirPeloCelular(m.abrir);
@@ -324,6 +335,12 @@ async function receber(m) {
   if (lugar === 'site' && SITE.includes(m.k)) return ativo().comando(m.k);
   if (lugar === 'site' && m.k === 'apagar') return ativo().apagar();
   if (lugar === 'launcher' && LAUNCHER.includes(m.k)) return navegar(m.k);
+  // Menu do launcher: não existe no modo Simples, que é para outras pessoas usarem.
+  if (lugar === 'launcher' && modoAtual !== 'simples') {
+    if (m.k === 'opcoes') return navegar('opcoes');
+    if (m.k === 'minimizar') { navegar('limpar'); return energia('minimizar'); }
+    if (m.k === 'sair') return energia('fechar');
+  }
   // Com um programa aberto (Spotify, por exemplo), as setas trazem a tela inicial de volta. O programa continua aberto.
   if (lugar === 'programa' && LAUNCHER.includes(m.k)) { voltarAoLauncher(); return navegar(['ok', 'voltar'].includes(m.k) ? 'celular' : m.k); }
   // Play fora dos sites é a tecla de mídia do sistema: só vale depois de abrir um programa por aqui (o Spotify, por exemplo).
@@ -345,7 +362,7 @@ async function abrirPeloCelular(uid) {
   try { navegar({ interno: 'abriu-interno', externo: 'abriu-externo' }[await abrir(item)] || 'abriu-programa'); }
   catch (e) { registrar('abrir pelo celular', e); celular.avisar({ aviso: `${item.nome} não abriu.` }); }
 }
-const contarLugar = () => celular.avisar({ lugar, senha: lugar === 'site' && senhaNoSite, shorts: lugar === 'site' && shortsNoSite, video: lugar === 'site' && !!videoNoSite.video, pular: lugar === 'site' && !!videoNoSite.pular, botoes: lugar === 'site' ? videoNoSite.botoes || [] : [], simples: modoAtual === 'simples', escreve: lugar === 'site' || (lugar === 'launcher' && config.celularAdiciona && modoAtual !== 'simples') });
+const contarLugar = () => celular.avisar({ lugar, senha: lugar === 'site' && senhaNoSite, shorts: lugar === 'site' && shortsNoSite, video: lugar === 'site' && !!videoNoSite.video, pular: lugar === 'site' && !!videoNoSite.pular, botoes: lugar === 'site' ? videoNoSite.botoes || [] : [], simples: modoAtual === 'simples', escreve: lugar === 'site', menu: lugar === 'launcher' && modoAtual !== 'simples' });
 async function ligarCelular() {
   await celular.ligar({ raiz: path.join(__dirname, 'src'), segredo: config.chave, receber,
     mudou: () => { win?.webContents.send('celulares', celular.conectados()); contarLugar(); mandarProgramas(); } });
@@ -368,7 +385,8 @@ function criarJanela() {
   win.webContents.on('before-input-event', (e, i) => { if (modoAtual === 'simples' && i.alt && i.key === 'F4') e.preventDefault(); });
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.on('app-command', (e, c) => { if (c === 'browser-backward') win.webContents.send('comando', 'voltar-tv'); });
-  win.on('focus', () => { noSite = false; if (!comSite()) irPara('launcher'); });
+  win.on('restore', () => reaberta());
+  win.on('focus', () => { if (!win.isMinimized()) reaberta(); noSite = false; if (!comSite()) irPara('launcher'); });
   win.on('closed', () => { win = null; });
 }
 const executavel = () => (WIN ? process.execPath : '/usr/bin/minha-tv-box');
@@ -398,9 +416,9 @@ rota('sugerir', async () => {
   return novos;
 });
 // O mouse passou pelo launcher: ele está à vista, então o controle volta a valer aqui.
-rota('aqui', () => { if (lugar !== 'launcher' && !comSite()) irPara('launcher'); });
+rota('aqui', () => { reaberta(); if (lugar !== 'launcher' && !comSite()) irPara('launcher'); });
 rota('salvarOpcao', (chave, valor) => {
-  if (!['sons', 'iniciarComSistema', 'tela', 'dicas', 'mouseJoystick', 'modo', 'wifi', 'descanso', 'celularAdiciona'].includes(chave)) throw new Error('Opção desconhecida');
+  if (!['sons', 'iniciarComSistema', 'tela', 'dicas', 'mouseJoystick', 'modo', 'wifi', 'descanso'].includes(chave)) throw new Error('Opção desconhecida');
   if (chave === 'modo' && !MODOS.includes(valor)) throw new Error('Modo desconhecido');
   if (chave === 'iniciarComSistema') iniciarJunto(valor);
   config[chave] = valor; salvar();
@@ -495,11 +513,7 @@ rota('importar', async origem => {
   salvar();
   return { config: { ...config, chave: undefined }, fora };
 });
-rota('energia', acao => {
-  if (acao === 'fechar') { fecharSite(); return app.quit(); }
-  if (acao === 'minimizar') return win.minimize();
-  if (acao === 'desligar' && !process.env.TVBOX_DATA) sistema.desligar();
-});
+rota('energia', acao => energia(acao));
 
 app.on('second-instance', voltarAoLauncher);
 app.on('window-all-closed', () => app.quit());
